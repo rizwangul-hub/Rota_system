@@ -20,7 +20,7 @@ function isAllowedOrigin(origin, allowedOrigins, isProduction) {
   }
   try {
     const originUrl = new URL(origin);
-    if (originUrl.hostname.endsWith('.vercel.app') || originUrl.hostname.endsWith('leabridgecycles.co.uk')) {
+    if (originUrl.hostname.endsWith('.vercel.app') || originUrl.hostname.endsWith('leabridgecycles.co.uk') || originUrl.hostname.endsWith('pixxtech.com')) {
       return true;
     }
   } catch {}
