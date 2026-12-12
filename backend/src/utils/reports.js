@@ -828,7 +828,7 @@ async function buildEmployeeMonthlyExcel(employeeName, monthLabel, weeklyBreakdo
   if (dailyRecords && dailyRecords.length > 0) {
     const dailySheet = workbook.addWorksheet('Daily Work Log');
 
-    dailySheet.mergeCells('A1:K1');
+    dailySheet.mergeCells('A1:L1');
     const h1 = dailySheet.getCell('A1');
     h1.value = `DAILY WORKPLACE & SHOP LOCATION LOG: ${employeeName.toUpperCase()} (${monthLabel})`;
     h1.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -836,7 +836,7 @@ async function buildEmployeeMonthlyExcel(employeeName, monthLabel, weeklyBreakdo
     h1.alignment = { horizontal: 'center', vertical: 'middle' };
     dailySheet.getRow(1).height = 28;
 
-    const dHeaders = ['#', 'Date', 'Day of Week', 'Shop Location Worked', 'Shift Start', 'Shift End', 'Time In', 'Time Out', 'Worked Hours', 'Status', 'Daily Net Pay (£)'];
+    const dHeaders = ['#', 'Date', 'Day of Week', 'Shop Location Worked', 'Shift Start', 'Shift End', 'Time In', 'Time Out', 'Worked Hours', 'Minutes Late', 'Status', 'Daily Net Pay (£)'];
     const dHeaderRow = dailySheet.addRow(dHeaders);
     dHeaderRow.height = 24;
     dHeaderRow.eachCell(cell => {
@@ -857,6 +857,7 @@ async function buildEmployeeMonthlyExcel(employeeName, monthLabel, weeklyBreakdo
         r.timeReached ? formatTime12Hour(r.timeReached) : '--',
         r.workerEndTime ? formatTime12Hour(r.workerEndTime) : '--',
         Number(r.actualHours || 0),
+        Number(r.lateMinutes || 0),
         r.status || 'Present',
         Number(r.attendancePay || 0)
       ]);
@@ -870,8 +871,20 @@ async function buildEmployeeMonthlyExcel(employeeName, monthLabel, weeklyBreakdo
       dRow.getCell(4).font = { name: 'Calibri', size: 10, bold: true };
     });
 
+    const totalLateMinutes = dailyRecords.reduce((sum, record) => sum + (Number(record.lateMinutes) || 0), 0);
+    const totalLateRow = dailySheet.addRow(['TOTAL MINUTES LATE THIS MONTH', '', '', '', '', '', '', '', '', totalLateMinutes, '', '']);
+    dailySheet.mergeCells(`A${totalLateRow.number}:I${totalLateRow.number}`);
+    totalLateRow.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' };
+    totalLateRow.eachCell(cell => {
+      cell.font = { name: 'Calibri', size: 10, bold: true };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF7ED' } };
+      cell.border = { top: { style: 'thin' }, bottom: { style: 'thin' } };
+    });
+    totalLateRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
+    totalLateRow.getCell(10).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFC2410C' } };
+
     dailySheet.columns = [
-      { width: 5 }, { width: 14 }, { width: 14 }, { width: 28 }, { width: 12 }, { width: 12 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 16 }
+      { width: 5 }, { width: 14 }, { width: 14 }, { width: 28 }, { width: 12 }, { width: 12 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 16 }
     ];
   }
 
@@ -1607,13 +1620,14 @@ async function buildEmployeeMonthlyPDF(res, employeeName, employeeId, shopName, 
 
     doc.rect(25, y, 790, 15).fill('#f1f5f9');
     doc.fillColor('#334155').font('Helvetica-Bold').fontSize(7.5);
-    doc.text('Date & Day', 35, y + 3.5, { width: 110, lineBreak: false });
-    doc.text('Shop Location Worked', 150, y + 3.5, { width: 180, lineBreak: false });
-    doc.text('Shift Start - End', 335, y + 3.5, { width: 110, align: 'center', lineBreak: false });
-    doc.text('Time In / Time Out', 450, y + 3.5, { width: 120, align: 'center', lineBreak: false });
-    doc.text('Hours', 575, y + 3.5, { width: 75, align: 'center', lineBreak: false });
-    doc.text('Status', 655, y + 3.5, { width: 65, align: 'center', lineBreak: false });
-    doc.text('Daily Net Pay', 725, y + 3.5, { width: 80, align: 'right', lineBreak: false });
+    doc.text('Date & Day', 35, y + 3.5, { width: 100, lineBreak: false });
+    doc.text('Shop Location Worked', 140, y + 3.5, { width: 130, lineBreak: false });
+    doc.text('Shift Start - End', 275, y + 3.5, { width: 85, align: 'center', lineBreak: false });
+    doc.text('Time In / Time Out', 365, y + 3.5, { width: 105, align: 'center', lineBreak: false });
+    doc.text('Hours', 475, y + 3.5, { width: 45, align: 'center', lineBreak: false });
+    doc.text('Late (min)', 525, y + 3.5, { width: 55, align: 'center', lineBreak: false });
+    doc.text('Status', 585, y + 3.5, { width: 65, align: 'center', lineBreak: false });
+    doc.text('Daily Net Pay', 655, y + 3.5, { width: 150, align: 'right', lineBreak: false });
     y += 15;
 
     dailyRecords.forEach((r, idx) => {
@@ -1631,13 +1645,14 @@ async function buildEmployeeMonthlyPDF(res, employeeName, employeeId, shopName, 
         y = 56;
         doc.rect(25, y, 790, 15).fill('#f1f5f9');
         doc.fillColor('#334155').font('Helvetica-Bold').fontSize(7.5);
-        doc.text('Date & Day', 35, y + 3.5, { width: 110, lineBreak: false });
-        doc.text('Shop Location Worked', 150, y + 3.5, { width: 180, lineBreak: false });
-        doc.text('Shift Start - End', 335, y + 3.5, { width: 110, align: 'center', lineBreak: false });
-        doc.text('Time In / Time Out', 450, y + 3.5, { width: 120, align: 'center', lineBreak: false });
-        doc.text('Hours', 575, y + 3.5, { width: 75, align: 'center', lineBreak: false });
-        doc.text('Status', 655, y + 3.5, { width: 65, align: 'center', lineBreak: false });
-        doc.text('Daily Net Pay', 725, y + 3.5, { width: 80, align: 'right', lineBreak: false });
+        doc.text('Date & Day', 35, y + 3.5, { width: 100, lineBreak: false });
+        doc.text('Shop Location Worked', 140, y + 3.5, { width: 130, lineBreak: false });
+        doc.text('Shift Start - End', 275, y + 3.5, { width: 85, align: 'center', lineBreak: false });
+        doc.text('Time In / Time Out', 365, y + 3.5, { width: 105, align: 'center', lineBreak: false });
+        doc.text('Hours', 475, y + 3.5, { width: 45, align: 'center', lineBreak: false });
+        doc.text('Late (min)', 525, y + 3.5, { width: 55, align: 'center', lineBreak: false });
+        doc.text('Status', 585, y + 3.5, { width: 65, align: 'center', lineBreak: false });
+        doc.text('Daily Net Pay', 655, y + 3.5, { width: 150, align: 'right', lineBreak: false });
         y += 15;
       }
 
@@ -1647,32 +1662,47 @@ async function buildEmployeeMonthlyPDF(res, employeeName, employeeId, shopName, 
 
       const dStr = r.formattedDate || (r.dateString ? formatUKDate(r.dateString) : '');
       const dateDisplay = `${dStr} (${r.dayOfWeek || ''})`;
-      doc.text(dateDisplay, 35, y + 3.5, { width: 110, lineBreak: false });
+      doc.text(dateDisplay, 35, y + 3.5, { width: 100, lineBreak: false });
 
       doc.font('Helvetica-Bold').fillColor('#1e293b');
-      doc.text(r.shopName || 'Shop', 150, y + 3.5, { width: 180, lineBreak: false });
+      doc.text(r.shopName || 'Shop', 140, y + 3.5, { width: 130, lineBreak: false });
 
       doc.font('Helvetica').fillColor('#0f172a');
-      doc.text(`${r.shiftStart || '09:00'} - ${r.shiftEnd || '19:00'}`, 335, y + 3.5, { width: 110, align: 'center', lineBreak: false });
+      doc.text(`${r.shiftStart || '09:00'} - ${r.shiftEnd || '19:00'}`, 275, y + 3.5, { width: 85, align: 'center', lineBreak: false });
 
       const timeInStr = r.timeReached ? formatTime12Hour(r.timeReached) : '--';
       const timeOutStr = r.workerEndTime ? formatTime12Hour(r.workerEndTime) : '--';
       const isLate = r.status === 'Late' || (r.lateMinutes && r.lateMinutes > 0);
       doc.fillColor(isLate ? '#d97706' : '#059669');
-      doc.text(`${timeInStr} / ${timeOutStr}`, 450, y + 3.5, { width: 120, align: 'center', lineBreak: false });
+      doc.text(`${timeInStr} / ${timeOutStr}`, 365, y + 3.5, { width: 105, align: 'center', lineBreak: false });
 
       doc.fillColor('#0f172a');
-      doc.text(r.status !== 'Absent' ? `${Number(r.actualHours || 0).toFixed(1)}h` : '0.0h', 575, y + 3.5, { width: 75, align: 'center', lineBreak: false });
+      doc.text(r.status !== 'Absent' ? `${Number(r.actualHours || 0).toFixed(1)}h` : '0.0h', 475, y + 3.5, { width: 45, align: 'center', lineBreak: false });
+
+      doc.fillColor(Number(r.lateMinutes) > 0 ? '#c2410c' : '#64748b');
+      doc.text(String(Number(r.lateMinutes) || 0), 525, y + 3.5, { width: 55, align: 'center', lineBreak: false });
 
       const statusColor = r.status === 'Present' ? '#059669' : (r.status === 'Late' ? '#d97706' : (r.status === 'Half' ? '#0284c7' : '#dc2626'));
       doc.font('Helvetica-Bold').fillColor(statusColor);
-      doc.text(r.status || 'Present', 655, y + 3.5, { width: 65, align: 'center', lineBreak: false });
+      doc.text(r.status || 'Present', 585, y + 3.5, { width: 65, align: 'center', lineBreak: false });
 
       doc.font('Helvetica-Bold').fillColor('#059669');
-      doc.text(`£${Number(r.attendancePay || 0).toFixed(2)}`, 725, y + 3.5, { width: 80, align: 'right', lineBreak: false });
+      doc.text(`£${Number(r.attendancePay || 0).toFixed(2)}`, 655, y + 3.5, { width: 150, align: 'right', lineBreak: false });
 
       y += 15;
     });
+
+    if (y + 28 > 520) {
+      doc.addPage({ margin: 25, size: 'A4', layout: 'landscape' });
+      y = 56;
+    }
+    const totalLateMinutes = dailyRecords.reduce((sum, record) => sum + (Number(record.lateMinutes) || 0), 0);
+    doc.rect(25, y, 790, 20).fill('#fff7ed');
+    doc.font('Helvetica-Bold').fontSize(8).fillColor('#0f172a')
+      .text('TOTAL MINUTES LATE THIS MONTH', 35, y + 5, { width: 480, align: 'right', lineBreak: false });
+    doc.fillColor('#c2410c')
+      .text(String(totalLateMinutes), 525, y + 5, { width: 55, align: 'center', lineBreak: false });
+    y += 20;
   }
 
   drawPdfSignatures(doc, y + 15, true);

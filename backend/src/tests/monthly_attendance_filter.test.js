@@ -6,9 +6,9 @@ const {
 } = require('../utils/monthlyAttendanceFilter');
 
 const records = [
-  { status: 'Present', actualHours: 8, attendancePay: 50 },
-  { status: 'Late', actualHours: 7, lateDeduction: 5, attendancePay: 45 },
-  { status: 'Half', actualHours: 4, attendancePay: 25 },
+  { status: 'Present', actualHours: 8, attendancePay: 50, lateMinutes: 0 },
+  { status: 'Late', actualHours: 7, lateDeduction: 5, attendancePay: 45, lateMinutes: 12 },
+  { status: 'Half', actualHours: 4, attendancePay: 25, lateMinutes: 5 },
   { status: 'Absent' }
 ];
 
@@ -25,6 +25,7 @@ assert.deepStrictEqual(summarizeMonthlyAttendanceRecords(presentRecords), {
   late: 1,
   half: 1,
   absent: 0,
+  totalLateMinutes: 17,
   actualHours: 19,
   lateDeduction: 5,
   attendancePay: 120

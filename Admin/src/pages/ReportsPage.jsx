@@ -72,6 +72,7 @@ function summarizeMonthlyAttendanceRecords(records = []) {
     present: records.filter(record => record.status === 'Present').length,
     late: records.filter(record => record.status === 'Late').length,
     absent: records.filter(record => record.status === 'Absent').length,
+    totalLateMinutes: records.reduce((sum, record) => sum + (Number(record.lateMinutes) || 0), 0),
     actualHours: records.reduce((sum, record) => sum + (record.actualHours || 0), 0),
     lateDeduction: records.reduce((sum, record) => sum + (record.lateDeduction || 0), 0),
     attendancePay: records.reduce((sum, record) => sum + (record.attendancePay || 0), 0)
@@ -1286,6 +1287,10 @@ export default function ReportsPage() {
                 <div style={{ fontSize: '18px', fontWeight: 700, color: '#d97706' }}>{filteredMonthlySummary.late}</div>
                 <div style={{ fontSize: '11px', color: '#92400e' }}>LATE</div>
               </div>
+              <div style={{ background: '#fff7ed', padding: '10px', borderRadius: '6px' }}>
+                <div style={{ fontSize: '18px', fontWeight: 700, color: '#c2410c' }}>{filteredMonthlySummary.totalLateMinutes} min</div>
+                <div style={{ fontSize: '11px', color: '#9a3412' }}>TOTAL MINUTES LATE</div>
+              </div>
               <div style={{ background: '#fef2f2', padding: '10px', borderRadius: '6px' }}>
                 <div style={{ fontSize: '18px', fontWeight: 700, color: '#dc2626' }}>{filteredMonthlySummary.absent}</div>
                 <div style={{ fontSize: '11px', color: '#991b1b' }}>ABSENT</div>
@@ -1387,6 +1392,7 @@ export default function ReportsPage() {
                       <th style={{ color: '#ffffff', textAlign: 'center' }}>Shift Start - End</th>
                       <th style={{ color: '#ffffff', textAlign: 'center' }}>Time In / Time Out</th>
                       <th style={{ color: '#ffffff', textAlign: 'center' }}>Hours</th>
+                      <th style={{ color: '#ffffff', textAlign: 'center' }}>Minutes Late</th>
                       <th style={{ color: '#ffffff', textAlign: 'center' }}>Status</th>
                       <th style={{ color: '#ffffff', textAlign: 'right' }}>Daily Net Pay</th>
                     </tr>
@@ -1427,6 +1433,9 @@ export default function ReportsPage() {
                           <td style={{ textAlign: 'center', fontWeight: 600 }}>
                             {r.status !== 'Absent' ? `${Number(r.actualHours || 0).toFixed(1)}h` : '0.0h'}
                           </td>
+                          <td style={{ textAlign: 'center', fontWeight: 600, color: Number(r.lateMinutes) > 0 ? '#c2410c' : '#64748b' }}>
+                            {Number(r.lateMinutes) || 0}
+                          </td>
                           <td style={{ textAlign: 'center' }}>
                             <span style={{ color: statusColor, fontWeight: 700, fontSize: '12px' }}>
                               {r.status || 'Present'} {isLate ? `(${r.lateMinutes}m late)` : ''}
@@ -1440,12 +1449,21 @@ export default function ReportsPage() {
                     })}
                     {filteredMonthlyRecords.length === 0 && (
                       <tr>
-                        <td colSpan="7" style={{ textAlign: 'center', padding: '20px', color: '#64748b' }}>
+                        <td colSpan="8" style={{ textAlign: 'center', padding: '20px', color: '#64748b' }}>
                           No attendance records match the selected statuses for this month.
                         </td>
                       </tr>
                     )}
                   </tbody>
+                  {filteredMonthlyRecords.length > 0 && (
+                    <tfoot>
+                      <tr style={{ background: '#f1f5f9', fontWeight: 700 }}>
+                        <td colSpan="5" style={{ textAlign: 'right' }}>Total minutes late this month</td>
+                        <td style={{ textAlign: 'center', color: '#c2410c' }}>{filteredMonthlySummary.totalLateMinutes}</td>
+                        <td colSpan="2" />
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
             </div>

@@ -26,6 +26,7 @@ function summarizeMonthlyAttendanceRecords(records) {
     late: records.filter(record => record.status === 'Late').length,
     half: records.filter(record => record.status === 'Half').length,
     absent: records.filter(record => record.status === 'Absent').length,
+    totalLateMinutes: records.reduce((sum, record) => sum + (Number(record.lateMinutes) || 0), 0),
     actualHours: records.reduce((sum, record) => sum + (record.actualHours || 0), 0),
     lateDeduction: records.reduce((sum, record) => sum + (record.lateDeduction || 0), 0),
     attendancePay: records.reduce((sum, record) => sum + (record.attendancePay || 0), 0)
