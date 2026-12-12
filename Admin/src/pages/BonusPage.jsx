@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { API_BASE_URL } from '../context/AuthContext';
-import { Plus, Download, RefreshCw, X, Trash2, Edit, FileText } from 'lucide-react';
+import { Plus, Download, RefreshCw, X, Trash2, Edit, FileText, Copy } from 'lucide-react';
 import { getCachedShops, getCachedShopsSync } from '../utils/shopCache';
 import { downloadReportFile } from '../utils/downloadReportFile';
 
 export default function BonusPage() {
   const [bonuses, setBonuses] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [copyingPreviousMonth, setCopyingPreviousMonth] = useState(false);
   const [totals, setTotals] = useState({ totalSales: 0, totalBonus: 0 });
   const [month, setMonth] = useState('Aug');
   const [year, setYear] = useState('2026');
@@ -54,6 +55,31 @@ export default function BonusPage() {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCopyPreviousMonth = async () => {
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const previousDate = new Date(Date.UTC(Number(year), monthNames.indexOf(month) - 1, 1));
+    const previousMonth = monthNames[previousDate.getUTCMonth()];
+    const previousYear = previousDate.getUTCFullYear();
+    const confirmed = window.confirm(
+      `Copy all commission entries from ${previousMonth} ${previousYear} to ${month} ${year}?\n\nSales amounts and notes will also be copied. New entries are approved and credited to workers' ledgers. Employees already entered for ${month} ${year} will be left unchanged.`
+    );
+    if (!confirmed) return;
+
+    setCopyingPreviousMonth(true);
+    try {
+      const res = await axios.post(`${API_BASE_URL}/bonuses/copy-previous-month`, {
+        month,
+        year: Number(year)
+      });
+      await fetchBonuses();
+      alert(res.data.message || 'Previous month commissions copied successfully.');
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to copy previous month commissions.');
+    } finally {
+      setCopyingPreviousMonth(false);
     }
   };
 
@@ -191,7 +217,7 @@ export default function BonusPage() {
         <div style={{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <label className="form-label" style={{ margin: 0 }}>Month:</label>
-            <select className="form-select" style={{ width: '120px' }} value={month} onChange={(e) => setMonth(e.target.value)}>
+            <select className="form-select" style={{ width: '120px' }} value={month} onChange={(e) => setMonth(e.target.value)} disabled={copyingPreviousMonth}>
               {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map(m => (
                 <option key={m} value={m}>{m}</option>
               ))}
@@ -200,15 +226,18 @@ export default function BonusPage() {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <label className="form-label" style={{ margin: 0 }}>Year:</label>
-            <select className="form-select" style={{ width: '120px' }} value={year} onChange={(e) => setYear(e.target.value)}>
+            <select className="form-select" style={{ width: '120px' }} value={year} onChange={(e) => setYear(e.target.value)} disabled={copyingPreviousMonth}>
               {[2025, 2026, 2027].map(y => (
                 <option key={y} value={y}>{y}</option>
               ))}
             </select>
           </div>
 
-          <button className="btn btn-outline btn-sm" onClick={fetchBonuses}>
+          <button className="btn btn-outline btn-sm" onClick={fetchBonuses} disabled={copyingPreviousMonth}>
             <RefreshCw size={14} /> Refresh
+          </button>
+          <button className="btn btn-outline btn-sm" onClick={handleCopyPreviousMonth} disabled={copyingPreviousMonth}>
+            <Copy size={14} /> {copyingPreviousMonth ? 'Copying...' : 'Copy Last Month'}
           </button>
         </div>
       </div>

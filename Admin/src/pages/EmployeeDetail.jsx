@@ -56,6 +56,7 @@ export default function EmployeeDetail() {
   // Monthly Report State (Matching Image 2) - Defaults to current active month
   const [reportMonth, setReportMonth] = useState(String(new Date().getMonth() + 1));
   const [reportYear, setReportYear] = useState(String(new Date().getFullYear()));
+  const [monthlyAttendanceTypes, setMonthlyAttendanceTypes] = useState(['present', 'absent']);
   const [monthlyReportData, setMonthlyReportData] = useState(null);
   const [monthlyReportError, setMonthlyReportError] = useState('');
   const [downloadingMonthlyExcel, setDownloadingMonthlyExcel] = useState(false);
@@ -210,7 +211,7 @@ export default function EmployeeDetail() {
     try {
       await downloadReportFile(
         '/reports/employee-monthly/excel',
-        { employeeId: id, month: reportMonth, year: reportYear },
+        { employeeId: id, month: reportMonth, year: reportYear, attendanceTypes: monthlyAttendanceTypes.join(',') },
         `Employee_Monthly_${reportYear}-${String(reportMonth).padStart(2, '0')}.xlsx`
       );
     } catch (err) {
@@ -225,7 +226,7 @@ export default function EmployeeDetail() {
     try {
       await downloadReportFile(
         '/reports/employee-monthly/pdf',
-        { employeeId: id, month: reportMonth, year: reportYear },
+        { employeeId: id, month: reportMonth, year: reportYear, attendanceTypes: monthlyAttendanceTypes.join(',') },
         `Employee_Monthly_${reportYear}-${String(reportMonth).padStart(2, '0')}.pdf`
       );
     } catch (err) {
@@ -1028,6 +1029,27 @@ export default function EmployeeDetail() {
                   <option value="2027">2027</option>
                 </select>
               </div>
+
+              <fieldset style={{ display: 'flex', alignItems: 'center', gap: '12px', border: 0, margin: 0, padding: 0 }}>
+                <legend style={{ fontSize: '13px', fontWeight: 600, color: '#475569', float: 'left', marginRight: '4px' }}>Attendance:</legend>
+                {[
+                  { value: 'present', label: 'Present' },
+                  { value: 'absent', label: 'Absent' }
+                ].map(option => (
+                  <label key={option.value} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '13px', color: '#334155' }}>
+                    <input
+                      type="checkbox"
+                      checked={monthlyAttendanceTypes.includes(option.value)}
+                      onChange={() => setMonthlyAttendanceTypes(current =>
+                        current.includes(option.value)
+                          ? current.filter(type => type !== option.value)
+                          : [...current, option.value]
+                      )}
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </fieldset>
 
               <button className="btn btn-outline btn-sm" onClick={downloadMonthlyPdf} disabled={downloadingMonthlyPdf} style={{ borderColor: '#dc2626', color: '#dc2626', fontWeight: 600 }}>
                 <FileText size={14} color="#dc2626" /> {downloadingMonthlyPdf ? 'Preparing PDF...' : 'Download Monthly PDF'}

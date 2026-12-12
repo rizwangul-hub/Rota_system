@@ -73,6 +73,96 @@ exports.getAllBonuses = async (req, res) => {
   }
 };
 
+exports.copyPreviousMonthBonuses = async (req, res) => {
+  try {
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const targetMonthIndex = monthNames.indexOf(req.body.month);
+    const targetYear = Number(req.body.year);
+    if (targetMonthIndex < 0 || !Number.isInteger(targetYear) || targetYear < 1900 || targetYear > 9999) {
+      return res.status(400).json({ success: false, message: 'A valid target month and year are required.' });
+    }
+
+    const sourceDate = new Date(Date.UTC(targetYear, targetMonthIndex - 1, 1));
+    const sourceMonth = monthNames[sourceDate.getUTCMonth()];
+    const sourceYear = sourceDate.getUTCFullYear();
+    const targetMonth = monthNames[targetMonthIndex];
+
+    const sourceBonuses = await Bonus.find({ month: sourceMonth, year: sourceYear }).sort({ employeeName: 1 });
+    if (!sourceBonuses.length) {
+      return res.status(404).json({
+        success: false,
+        message: `No commission entries were found for ${sourceMonth} ${sourceYear}.`
+      });
+    }
+
+    const existingTargetBonuses = await Bonus.find({ month: targetMonth, year: targetYear }).select('employee');
+    const existingEmployeeIds = new Set(existingTargetBonuses.map(bonus => String(bonus.employee)));
+    let copiedCount = 0;
+    let skippedCount = 0;
+
+    for (const source of sourceBonuses) {
+      const employeeId = String(source.employee);
+      if (existingEmployeeIds.has(employeeId)) {
+        skippedCount += 1;
+        continue;
+      }
+
+      let bonus;
+      try {
+        bonus = await Bonus.create({
+          employee: source.employee,
+          employeeName: source.employeeName,
+          shop: source.shop,
+          shopName: source.shopName,
+          month: targetMonth,
+          year: targetYear,
+          commitmentText: source.commitmentText,
+          salesAmount: source.salesAmount,
+          bonusPercentage: source.bonusPercentage,
+          bonusAmount: source.bonusAmount,
+          status: 'APPROVED',
+          notes: source.notes,
+          assignedWeeklySalary: null,
+          createdBy: req.user._id,
+          createdByName: req.user.name
+        });
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+        skippedCount += 1;
+        existingEmployeeIds.add(employeeId);
+        continue;
+      }
+
+      await syncBonusToLedger(bonus, req.user._id);
+      await logAction({
+        user: req.user._id,
+        username: req.user.name,
+        role: req.user.role,
+        action: 'BONUS_CREATED',
+        recordType: 'Bonus',
+        recordId: bonus._id,
+        details: `Copied commission for ${bonus.employeeName} from ${sourceMonth} ${sourceYear} to ${targetMonth} ${targetYear}.`,
+        req
+      });
+      existingEmployeeIds.add(employeeId);
+      copiedCount += 1;
+    }
+
+    return res.json({
+      success: true,
+      message: `Copied ${copiedCount} commission ${copiedCount === 1 ? 'entry' : 'entries'} from ${sourceMonth} ${sourceYear} to ${targetMonth} ${targetYear}; ${skippedCount} existing ${skippedCount === 1 ? 'entry was' : 'entries were'} left unchanged.`,
+      copiedCount,
+      skippedCount,
+      sourceMonth,
+      sourceYear,
+      targetMonth,
+      targetYear
+    });
+  } catch (error) {
+    return sendServerError(res, error, 'Failed to copy previous month commissions.');
+  }
+};
+
 exports.createBonus = async (req, res) => {
   try {
     const { employeeId, shopId, month, year, salesAmount, bonusPercentage, commitmentText, assignedWeeklySalaryId, notes } = req.body;

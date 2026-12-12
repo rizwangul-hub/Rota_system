@@ -47,6 +47,11 @@ const {
   getDailyAttendancePdfShopSequenceRank,
   sortDailyAttendancePdfRecords
 } = require('../utils/reports');
+const {
+  parseMonthlyAttendanceTypes,
+  filterMonthlyAttendanceRecords,
+  summarizeMonthlyAttendanceRecords
+} = require('../utils/monthlyAttendanceFilter');
 const { getWeekRange, formatUKDate, getUKDateString, calculateAttendanceRecord, calculateWeeklySalaryComponents, safeObjectId, getDayOfWeekUK, resolveDailyWage } = require('../utils/calc');
 const { logAction } = require('../utils/audit');
 const {
@@ -1667,6 +1672,10 @@ exports.exportEmployeeMonthlyExcel = async (req, res) => {
   try {
     const { employeeId, month, year } = req.query;
     if (!employeeId) return res.status(400).json({ success: false, message: 'employeeId is required.' });
+    const attendanceTypes = parseMonthlyAttendanceTypes(req.query.attendanceTypes);
+    if (!attendanceTypes) {
+      return res.status(400).json({ success: false, message: 'attendanceTypes must contain only present and/or absent.' });
+    }
     const period = getMonthlyReportPeriod(month, year);
     if (!period) return res.status(400).json({ success: false, message: 'Month must be between 1 and 12 and year must be valid.' });
     const employee = await Employee.findById(employeeId).populate('assignedShop');
@@ -1680,7 +1689,7 @@ exports.exportEmployeeMonthlyExcel = async (req, res) => {
 
     const attendances = await Attendance.find({ employee: employeeId, dateString: { $gte: startStr, $lte: endStr } }).populate('shop').sort({ dateString: 1 });
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const dailyRecords = attendances.map(r => {
+    const dailyRecords = filterMonthlyAttendanceRecords(attendances.map(r => {
       const wage = resolveDailyWage(r.dailyWage, r.employee?.dailyWage);
       let calc = { hourlyWage: 0, lateMinutes: 0, lateDeduction: 0, attendancePay: 0 };
       if (r.status !== 'Absent') {
@@ -1710,7 +1719,7 @@ exports.exportEmployeeMonthlyExcel = async (req, res) => {
         lateDeduction: calc.lateDeduction || 0,
         attendancePay: calc.attendancePay || 0
       };
-    });
+    }), attendanceTypes);
 
     const salaries = await WeeklySalary.find({
       employee: employeeId,
@@ -1785,6 +1794,10 @@ exports.exportEmployeeMonthlyPDF = async (req, res) => {
   try {
     const { employeeId, month, year } = req.query;
     if (!employeeId) return res.status(400).json({ success: false, message: 'employeeId is required.' });
+    const attendanceTypes = parseMonthlyAttendanceTypes(req.query.attendanceTypes);
+    if (!attendanceTypes) {
+      return res.status(400).json({ success: false, message: 'attendanceTypes must contain only present and/or absent.' });
+    }
     const period = getMonthlyReportPeriod(month, year);
     if (!period) return res.status(400).json({ success: false, message: 'Month must be between 1 and 12 and year must be valid.' });
     const employee = await Employee.findById(employeeId).populate('assignedShop');
@@ -1798,7 +1811,7 @@ exports.exportEmployeeMonthlyPDF = async (req, res) => {
 
     const attendances = await Attendance.find({ employee: employeeId, dateString: { $gte: startStr, $lte: endStr } }).populate('shop').sort({ dateString: 1 });
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const dailyRecords = attendances.map(r => {
+    const dailyRecords = filterMonthlyAttendanceRecords(attendances.map(r => {
       const wage = resolveDailyWage(r.dailyWage, r.employee?.dailyWage);
       let calc = { hourlyWage: 0, lateMinutes: 0, lateDeduction: 0, attendancePay: 0 };
       if (r.status !== 'Absent') {
@@ -1828,18 +1841,9 @@ exports.exportEmployeeMonthlyPDF = async (req, res) => {
         lateDeduction: calc.lateDeduction || 0,
         attendancePay: calc.attendancePay || 0
       };
-    });
+    }), attendanceTypes);
 
-    const attendanceSummary = {
-      workingDays: attendances.filter(a => a.status !== 'Absent').length,
-      present: attendances.filter(a => a.status === 'Present').length,
-      late: attendances.filter(a => a.status === 'Late').length,
-      half: attendances.filter(a => a.status === 'Half').length,
-      absent: attendances.filter(a => a.status === 'Absent').length,
-      actualHours: attendances.reduce((sum, a) => sum + (a.actualHours || 0), 0),
-      lateDeduction: attendances.reduce((sum, a) => sum + (a.lateDeduction || 0), 0),
-      attendancePay: attendances.reduce((sum, a) => sum + (a.attendancePay || 0), 0)
-    };
+    const attendanceSummary = summarizeMonthlyAttendanceRecords(dailyRecords);
 
     const salaries = await WeeklySalary.find({ employee: employeeId, weekEndDate: { $gte: monthStart, $lte: monthEnd } }).sort({ weekStartDate: 1 });
     const payments = await SalaryPayment.find({ employee: employeeId, paymentDate: { $gte: monthStart, $lte: monthEnd } });

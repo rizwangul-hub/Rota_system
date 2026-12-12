@@ -58,6 +58,26 @@ function getWeeklySalaryDays(weekStartDateString, selectedDate) {
   });
 }
 
+function filterMonthlyAttendanceRecords(records = [], selectedTypes) {
+  return records.filter(record =>
+    record.status === 'Absent'
+      ? selectedTypes.includes('absent')
+      : selectedTypes.includes('present')
+  );
+}
+
+function summarizeMonthlyAttendanceRecords(records = []) {
+  return {
+    workingDays: records.filter(record => record.status !== 'Absent').length,
+    present: records.filter(record => record.status === 'Present').length,
+    late: records.filter(record => record.status === 'Late').length,
+    absent: records.filter(record => record.status === 'Absent').length,
+    actualHours: records.reduce((sum, record) => sum + (record.actualHours || 0), 0),
+    lateDeduction: records.reduce((sum, record) => sum + (record.lateDeduction || 0), 0),
+    attendancePay: records.reduce((sum, record) => sum + (record.attendancePay || 0), 0)
+  };
+}
+
 export default function ReportsPage() {
   const { user } = useAuth();
   const { runAnnouncedOperation } = useAnnouncement();
@@ -73,6 +93,7 @@ export default function ReportsPage() {
   const [selectedShop, setSelectedShop] = useState('');
   const [selectedEmployee, setSelectedEmployee] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
+  const [monthlyAttendanceTypes, setMonthlyAttendanceTypes] = useState(['present', 'absent']);
   const [paymentMethod, setPaymentMethod] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -259,7 +280,12 @@ export default function ReportsPage() {
     try {
       await downloadReportFile(
         `/reports/employee-monthly/${format}`,
-        { employeeId: selectedEmployee, month, year: selectedYear },
+        {
+          employeeId: selectedEmployee,
+          month,
+          year: selectedYear,
+          attendanceTypes: monthlyAttendanceTypes.join(',')
+        },
         `Employee_Monthly_${selectedYear}-${String(month).padStart(2, '0')}.${format === 'excel' ? 'xlsx' : 'pdf'}`
       );
     } catch (error) {
@@ -298,6 +324,8 @@ export default function ReportsPage() {
 
   const monthOptions = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const yearOptions = [2025, 2026, 2027];
+  const filteredMonthlyRecords = filterMonthlyAttendanceRecords(monthlyData?.dailyRecords, monthlyAttendanceTypes);
+  const filteredMonthlySummary = summarizeMonthlyAttendanceRecords(filteredMonthlyRecords);
   const weeklySalaryDays = getWeeklySalaryDays(weeklySalaryData?.weekStartDateString, selectedDate);
 
   const handleTabChange = (newTab) => {
@@ -517,6 +545,29 @@ export default function ReportsPage() {
                 {employees.map(e => <option key={e._id} value={e._id}>{e.name}</option>)}
               </select>
             </div>
+          )}
+
+          {activeTab === 'employee_monthly' && (
+            <fieldset style={{ display: 'flex', alignItems: 'center', gap: '12px', border: 0, margin: 0, padding: 0 }}>
+              <legend style={{ fontSize: '13px', fontWeight: 600, color: '#475569', float: 'left', marginRight: '4px' }}>Attendance:</legend>
+              {[
+                { value: 'present', label: 'Present' },
+                { value: 'absent', label: 'Absent' }
+              ].map(option => (
+                <label key={option.value} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '13px', color: '#334155' }}>
+                  <input
+                    type="checkbox"
+                    checked={monthlyAttendanceTypes.includes(option.value)}
+                    onChange={() => setMonthlyAttendanceTypes(current =>
+                      current.includes(option.value)
+                        ? current.filter(type => type !== option.value)
+                        : [...current, option.value]
+                    )}
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </fieldset>
           )}
 
           {/* Payment Method Selector */}
@@ -1224,27 +1275,31 @@ export default function ReportsPage() {
             </h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '10px', textAlign: 'center' }}>
               <div style={{ background: '#f1f5f9', padding: '10px', borderRadius: '6px' }}>
-                <div style={{ fontSize: '18px', fontWeight: 700 }}>{monthlyData.attendanceSummary?.workingDays || 0}</div>
+                <div style={{ fontSize: '18px', fontWeight: 700 }}>{filteredMonthlySummary.workingDays}</div>
                 <div style={{ fontSize: '11px', color: '#64748b' }}>WORK DAYS</div>
               </div>
               <div style={{ background: '#ecfdf5', padding: '10px', borderRadius: '6px' }}>
-                <div style={{ fontSize: '18px', fontWeight: 700, color: '#059669' }}>{monthlyData.attendanceSummary?.present || 0}</div>
+                <div style={{ fontSize: '18px', fontWeight: 700, color: '#059669' }}>{filteredMonthlySummary.present}</div>
                 <div style={{ fontSize: '11px', color: '#065f46' }}>PRESENT</div>
               </div>
               <div style={{ background: '#fffbeb', padding: '10px', borderRadius: '6px' }}>
-                <div style={{ fontSize: '18px', fontWeight: 700, color: '#d97706' }}>{monthlyData.attendanceSummary?.late || 0}</div>
+                <div style={{ fontSize: '18px', fontWeight: 700, color: '#d97706' }}>{filteredMonthlySummary.late}</div>
                 <div style={{ fontSize: '11px', color: '#92400e' }}>LATE</div>
               </div>
+              <div style={{ background: '#fef2f2', padding: '10px', borderRadius: '6px' }}>
+                <div style={{ fontSize: '18px', fontWeight: 700, color: '#dc2626' }}>{filteredMonthlySummary.absent}</div>
+                <div style={{ fontSize: '11px', color: '#991b1b' }}>ABSENT</div>
+              </div>
               <div style={{ background: '#eff6ff', padding: '10px', borderRadius: '6px' }}>
-                <div style={{ fontSize: '18px', fontWeight: 700, color: '#2563eb' }}>{monthlyData.attendanceSummary?.actualHours || 0}h</div>
+                <div style={{ fontSize: '18px', fontWeight: 700, color: '#2563eb' }}>{filteredMonthlySummary.actualHours}h</div>
                 <div style={{ fontSize: '11px', color: '#1e40af' }}>WORKED (H)</div>
               </div>
               <div style={{ background: '#fef2f2', padding: '10px', borderRadius: '6px' }}>
-                <div style={{ fontSize: '18px', fontWeight: 700, color: '#dc2626' }}>£{(monthlyData.attendanceSummary?.lateDeduction || 0).toFixed(2)}</div>
+                <div style={{ fontSize: '18px', fontWeight: 700, color: '#dc2626' }}>£{filteredMonthlySummary.lateDeduction.toFixed(2)}</div>
                 <div style={{ fontSize: '11px', color: '#991b1b' }}>LATE DED</div>
               </div>
               <div style={{ background: '#f0fdf4', padding: '10px', borderRadius: '6px' }}>
-                <div style={{ fontSize: '18px', fontWeight: 700, color: '#16a34a' }}>£{(monthlyData.attendanceSummary?.attendancePay || 0).toFixed(2)}</div>
+                <div style={{ fontSize: '18px', fontWeight: 700, color: '#16a34a' }}>£{filteredMonthlySummary.attendancePay.toFixed(2)}</div>
                 <div style={{ fontSize: '11px', color: '#14532d' }}>NET ATT PAY</div>
               </div>
             </div>
@@ -1318,7 +1373,7 @@ export default function ReportsPage() {
           </div>
 
           {/* Daily Workplace & Shop Location Log Table */}
-          {monthlyData.dailyRecords && monthlyData.dailyRecords.length > 0 && (
+          {monthlyData.dailyRecords && (
             <div className="card" style={{ marginTop: '20px', padding: '16px' }}>
               <h3 style={{ fontSize: '14px', fontWeight: 600, margin: '0 0 14px 0', color: '#334155', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Calendar size={16} color="#2563eb" /> Daily Workplace & Shop Location Log ({monthlyData.monthLabel})
@@ -1337,7 +1392,7 @@ export default function ReportsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {monthlyData.dailyRecords.map((r, idx) => {
+                    {filteredMonthlyRecords.map((r, idx) => {
                       const isLate = r.status === 'Late' || (r.lateMinutes && r.lateMinutes > 0);
                       const statusColor = r.status === 'Present' ? '#059669' : (r.status === 'Late' ? '#d97706' : (r.status === 'Half' ? '#0284c7' : '#dc2626'));
                       const badgeStyle = getShopBadgeStyle(r.shopName);
@@ -1383,6 +1438,13 @@ export default function ReportsPage() {
                         </tr>
                       );
                     })}
+                    {filteredMonthlyRecords.length === 0 && (
+                      <tr>
+                        <td colSpan="7" style={{ textAlign: 'center', padding: '20px', color: '#64748b' }}>
+                          No attendance records match the selected statuses for this month.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
