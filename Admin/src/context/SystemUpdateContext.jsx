@@ -118,7 +118,7 @@ export function SystemUpdateProvider({ children }) {
       const timestamp = Date.now();
       const [staticRes, apiRes] = await Promise.all([
         fetch(`/version.json?t=${timestamp}`).then(r => (r.ok ? r.json() : null)).catch(() => null),
-        axios.get(`${API_BASE_URL}/version?t=${timestamp}`).then(r => r.data).catch(() => null)
+        axios.get(`${API_BASE_URL}/version?t=${timestamp}`, { skipGlobalLoader: true }).then(r => r.data).catch(() => null)
       ]);
 
       const latestData = apiRes?.success ? apiRes : staticRes;

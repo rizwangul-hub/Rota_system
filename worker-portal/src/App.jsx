@@ -2,6 +2,7 @@ import React from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Login from './components/Login';
 import Dashboard from './components/Dashboard';
+import DaroodLoadingOverlay from './components/DaroodLoadingOverlay';
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -21,6 +22,7 @@ function AppContent() {
 export default function App() {
   return (
     <AuthProvider>
+      <DaroodLoadingOverlay />
       <AppContent />
     </AuthProvider>
   );

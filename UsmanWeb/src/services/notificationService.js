@@ -61,7 +61,7 @@ export function playReminderChime() {
 // Fetch reminder configuration set in Admin dashboard
 export async function getAttendanceReminderConfig() {
   try {
-    const res = await api.get('/settings/attendance-reminder');
+    const res = await api.get('/settings/attendance-reminder', { skipGlobalLoader: true });
     if (res.data?.success && res.data.reminder?.time) {
       return {
         time: res.data.reminder.time,

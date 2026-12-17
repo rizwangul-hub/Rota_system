@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { registerAxiosTracker } from '../utils/unsavedChangesTracker';
+import { registerAxiosLoading } from '../utils/loadingManager';
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || (
   import.meta.env.DEV
@@ -13,6 +14,7 @@ const api = axios.create({
 });
 
 registerAxiosTracker(api);
+registerAxiosLoading(api);
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('usman_web_token');

@@ -1,9 +1,11 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { registerAxiosTracker } from '../utils/unsavedChangesTracker';
+import { registerAxiosLoading } from '../utils/loadingManager';
 
 // Hook into axios to protect active in-flight transactions during updates
 registerAxiosTracker(axios);
+registerAxiosLoading(axios);
 
 const AuthContext = createContext();
 

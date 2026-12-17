@@ -37,7 +37,7 @@ export default function Navbar() {
     const checkCompliance = async () => {
       if (!user || user.role !== 'ADMIN') return;
       try {
-        const res = await axios.get(`${API_BASE_URL}/employees/compliance/expiring-documents`);
+        const res = await axios.get(`${API_BASE_URL}/employees/compliance/expiring-documents`, { skipGlobalLoader: true });
         if (isSubscribed && res.data?.counts) {
           setComplianceCounts(res.data.counts);
         }

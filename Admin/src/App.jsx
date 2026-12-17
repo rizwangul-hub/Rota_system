@@ -29,6 +29,7 @@ import AnnouncementManagementPage from './pages/AnnouncementManagementPage';
 import IdVerificationPage from './pages/IdVerificationPage';
 import AiAssistantWidget from './components/AiAssistantWidget';
 import AuthLoadingScreen from './components/AuthLoadingScreen';
+import DaroodLoadingOverlay from './components/DaroodLoadingOverlay';
 
 function ProtectedLayout({ children, allowedRoles }) {
   const { user, loading, retryAuth } = useAuth();
@@ -98,6 +99,7 @@ function RoleDefaultRedirect() {
 export default function App() {
   return (
     <ThemeProvider>
+      <DaroodLoadingOverlay />
       <AuthProvider>
         <AnnouncementProvider>
           <SystemUpdateProvider>

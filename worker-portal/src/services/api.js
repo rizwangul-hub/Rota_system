@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { registerAxiosLoading } from '../utils/loadingManager';
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || (
   import.meta.env.PROD
@@ -13,6 +14,8 @@ const api = axios.create({
     'Content-Type': 'application/json'
   }
 });
+
+registerAxiosLoading(api);
 
 // Attach JWT token to every request
 api.interceptors.request.use((config) => {

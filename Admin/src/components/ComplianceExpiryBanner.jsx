@@ -14,7 +14,7 @@ export default function ComplianceExpiryBanner({ onEditEmployee, refreshTrigger 
 
   const fetchComplianceAlerts = async () => {
     try {
-      const res = await axios.get(`${API_BASE_URL}/employees/compliance/expiring-documents`);
+      const res = await axios.get(`${API_BASE_URL}/employees/compliance/expiring-documents`, { skipGlobalLoader: true });
       if (res.data?.success) {
         setData({
           counts: res.data.counts || { total: 0, expired: 0, urgent: 0, warning: 0 },
