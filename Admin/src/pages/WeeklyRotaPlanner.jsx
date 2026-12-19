@@ -541,7 +541,10 @@ export default function WeeklyRotaPlanner() {
       const otherCell = cells[`${otherShop._id}:${employeeId}:${dateKey}`];
       if (!otherCell || otherCell.status === 'OFF') continue;
       if (otherCell.status === 'LOANED' && otherCell.targetShopId === shopId) {
-        return { text: 'Available', status: 'AVAILABLE' };
+        const hasCustomNote = otherCell.note && !/^At\s/i.test(otherCell.note) && !/^Loaned/i.test(otherCell.note);
+        return hasCustomNote
+          ? { text: otherCell.note, status: 'CUSTOM' }
+          : { text: 'Available', status: 'AVAILABLE' };
       }
       const targetShopName = otherCell.status === 'LOANED' && otherCell.targetShopId
         ? shopMap.get(otherCell.targetShopId)?.name || otherCell.targetShopName || otherShop.name
@@ -559,13 +562,25 @@ export default function WeeklyRotaPlanner() {
       : { text: 'Available', status: 'AVAILABLE' };
   };
 
-  const getTransferOriginShopId = (shopId, employeeId) => shops.find(homeShop =>
-    (shopRosters[homeShop._id] || []).includes(employeeId) &&
+  const isWorkerInShopRoster = (shopId, employeeId) =>
+    (shopRosters[shopId] || []).some(id => String(id) === String(employeeId));
+
+  const getTransferOriginShopId = (shopId, employeeId, dateKey) => shops.find(homeShop =>
+    isWorkerInShopRoster(homeShop._id, employeeId) &&
     weekDays.some(day => {
+      if (dateKey && day.dateKey !== dateKey) return false;
       const cell = cells[`${homeShop._id}:${employeeId}:${day.dateKey}`];
-      return cell?.status === 'LOANED' && cell.targetShopId === shopId;
+      return cell?.status === 'LOANED' && String(cell.targetShopId) === String(shopId);
     })
   )?._id;
+
+  const getCellEditShopId = (shopId, employeeId, dateKey) => {
+    if (isWorkerInShopRoster(shopId, employeeId)) return shopId;
+    return getTransferOriginShopId(shopId, employeeId, dateKey)
+      || getTransferOriginShopId(shopId, employeeId)
+      || shops.find(homeShop => isWorkerInShopRoster(homeShop._id, employeeId))?._id
+      || null;
+  };
 
   const getShopDisplayWorkerIds = (shopId) => {
     const workerIds = new Set((shopRosters[shopId] || []).map(String));
@@ -779,7 +794,7 @@ export default function WeeklyRotaPlanner() {
   // -------------------------------------------------------------
   // CELL ACTIONS (AVAILABLE, OFF, LOAN TO SHOP, CUSTOM)
   // -------------------------------------------------------------
-  const openCellPopover = (shopId, employeeId, dateKey, e) => {
+  const openCellPopover = (shopId, employeeId, dateKey, e, viewingShopId = shopId) => {
     if (!isAdmin) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const cellKey = `${shopId}:${employeeId}:${dateKey}`;
@@ -787,12 +802,14 @@ export default function WeeklyRotaPlanner() {
 
     setActiveCell({
       shopId,
+      viewingShopId,
       employeeId,
       dateKey,
       rect,
       current: cell
     });
-    setCustomNoteInput(cell.note || '');
+    const isAutoTransferNote = cell.note && (/^At\s/i.test(cell.note) || /^Loaned/i.test(cell.note));
+    setCustomNoteInput(isAutoTransferNote ? '' : (cell.note || ''));
   };
 
   const closeCellPopover = () => {
@@ -834,15 +851,17 @@ export default function WeeklyRotaPlanner() {
 
   const updateCellStatus = (status, extra = {}) => {
     if (!activeCell) return;
-    const { shopId, employeeId, dateKey } = activeCell;
+    const { shopId, viewingShopId, employeeId, dateKey } = activeCell;
     const cellKey = `${shopId}:${employeeId}:${dateKey}`;
     const empObj = employees.find(e => String(e._id) === String(employeeId));
     const defTimes = getDefaultTimesForDateKey(dateKey, empObj?.name);
     const noteTimes = extractTimesFromNote(extra.note);
+    const keepAtViewingShop = status === 'CUSTOM' && viewingShopId && String(viewingShopId) !== String(shopId);
+    const resolvedStatus = keepAtViewingShop ? 'LOANED' : status;
     const nextCell = {
-      status,
-      targetShopId: extra.targetShopId || null,
-      targetShopName: extra.targetShopName || '',
+      status: resolvedStatus,
+      targetShopId: keepAtViewingShop ? viewingShopId : (extra.targetShopId || null),
+      targetShopName: keepAtViewingShop ? (shopMap.get(viewingShopId)?.name || '') : (extra.targetShopName || ''),
       note: extra.note || '',
       startTime: extra.startTime || noteTimes?.startTime || defTimes.startTime,
       endTime: extra.endTime || noteTimes?.endTime || defTimes.endTime
@@ -2031,19 +2050,22 @@ export default function WeeklyRotaPlanner() {
                                 className={`sheet-col-day sheet-cell-interactive ${cellClass}`}
                                 style={!isAdmin ? { cursor: 'default' } : undefined}
                                 onClick={(e) => {
-                                  if (!isAdmin || !isHomeRosterWorker) return;
+                                  if (!isAdmin) return;
+                                  const ownerShopId = isHomeRosterWorker
+                                    ? shop._id
+                                    : (getTransferOriginShopId(shop._id, empId) || shop._id);
                                   if (showPreview && isUnavailable) {
-                                    openAvailabilityModal(shop._id, empId, d.dateKey, d.dayName);
+                                    openAvailabilityModal(ownerShopId, empId, d.dateKey, d.dayName);
                                   } else {
-                                    openCellPopover(shop._id, empId, d.dateKey, e);
+                                    openCellPopover(ownerShopId, empId, d.dateKey, e, shop._id);
                                   }
                                 }}
                                 title={!isAdmin
                                   ? `${empName}: ${displayText}`
-                                  : !isHomeRosterWorker
-                                    ? `Displayed here because this worker is assigned from ${shopMap.get(getTransferOriginShopId(shop._id, empId))?.name || 'another shop'}. Edit the assignment at their home shop.`
-                                    : showPreview && isUnavailable
-                                      ? 'Worker unavailable! Click to assign replacement or transfer from another shop.'
+                                  : showPreview && isUnavailable
+                                    ? 'Worker unavailable! Click to assign replacement or transfer from another shop.'
+                                    : !isHomeRosterWorker
+                                      ? `Transferred from ${shopMap.get(getTransferOriginShopId(shop._id, empId))?.name || 'another shop'}. Click to edit status, hours, or shop.`
                                       : 'Click to edit status or transfer'}
                               >
                                 {showPreview && isUnavailable && (
@@ -2316,11 +2338,14 @@ export default function WeeklyRotaPlanner() {
                                             if (isAdmin && isHomeRosterWorker) handleDragStart(e, empId, shop._id, day.dateKey);
                                           }}
                                           onClick={(e) => {
-                                            if (!isAdmin || !isHomeRosterWorker) return;
+                                            if (!isAdmin) return;
+                                            const ownerShopId = isHomeRosterWorker
+                                              ? shop._id
+                                              : (getTransferOriginShopId(shop._id, empId) || shop._id);
                                             if (showPreview && isUnavailable) {
-                                              openAvailabilityModal(shop._id, empId, day.dateKey, day.dayName);
+                                              openAvailabilityModal(ownerShopId, empId, day.dateKey, day.dayName);
                                             } else {
-                                              openCellPopover(shop._id, empId, day.dateKey, e);
+                                              openCellPopover(ownerShopId, empId, day.dateKey, e, shop._id);
                                             }
                                           }}
                                           title={!isAdmin ? `${empName}: ${cellLabel}` : (showPreview && isUnavailable ? "Worker unavailable! Click to assign replacement or transfer from another shop." : "Click to edit, or drag & drop to another shop")}
