@@ -641,7 +641,8 @@ export default function App() {
 
     try {
       const response = await api.get(
-        `/shops/default-shift?date=${rawDateString}&shopId=${shopId}&employeeId=${row.employeeId}`
+        `/shops/default-shift?date=${rawDateString}&shopId=${shopId}&employeeId=${row.employeeId}`,
+        { skipGlobalLoader: true }
       );
       const shiftStart = response.data?.shiftStart || fastStart;
       const shiftEnd = response.data?.shiftEnd || fastEnd;
@@ -779,7 +780,7 @@ export default function App() {
         workerEndTime: isAbsent ? undefined : row.workerEndTime,
         status: row.status,
         remarks: row.remarks
-      });
+      }, { skipGlobalLoader: true });
 
       if (res.data?.success) {
         const next = [...workerRows];
@@ -866,7 +867,9 @@ export default function App() {
         setTimeout(() => {
           speakAnnouncement(`${actor}'s daily attendance has been submitted to Sarfraz Khan.`);
         }, 2600);
-        void refreshRotaForDate(currentDate);
+        loadRotaForDate(currentDate, { silent: true })
+          .then((freshRows) => setWorkerRows(freshRows))
+          .catch(() => {});
       }
     } catch (err) {
       speakAnnouncement(`${actor}'s attendance submission could not be completed. Please try again.`);

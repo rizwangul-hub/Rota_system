@@ -206,7 +206,6 @@ async function buildValidation(rota, source) {
 }
 
 async function getOrCreateRota(week) {
-  await WeeklyRota.init();
   let rota = await WeeklyRota.findOne({ weekStart: week.weekStart });
   if (!rota) {
     try {
@@ -221,13 +220,15 @@ async function getOrCreateRota(week) {
 
 async function getWeekData(weekStart) {
   const week = getWeek(weekStart);
-  const [rota, employees, shops, availability, schedules] = await Promise.all([
+  const [rota, employees, shops, availability, allSchedules] = await Promise.all([
     WeeklyRota.findOne({ weekStart }).lean(),
     Employee.find({}).select('name employeeId employmentStatus assignedShop').sort({ name: 1 }).lean(),
     Shop.find({ status: 'Active', isActive: true }).select('name code').sort({ name: 1 }).lean(),
     RotaAvailability.find({ dateKey: { $gte: week.weekStart, $lte: week.weekEnd } }).sort({ dateKey: 1 }).lean(),
-    ShopSchedule.find({ $or: [{ shop: { $in: await Shop.find({ status: 'Active', isActive: true }).distinct('_id') } }, { shop: null }] }).lean()
+    ShopSchedule.find({}).lean()
   ]);
+  const activeShopIdSet = new Set(shops.map(s => String(s._id)));
+  const schedules = allSchedules.filter(s => !s.shop || activeShopIdSet.has(String(s.shop)));
 
   // ── Server-side cross-shop display pre-computation ──────────────────────
   // Builds displayText for every assignment so the frontend just reads it —

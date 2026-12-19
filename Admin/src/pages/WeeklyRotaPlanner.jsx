@@ -206,10 +206,10 @@ export default function WeeklyRotaPlanner() {
     setActiveCell(null);
     setPickedWorker(null);
     try {
-      const [res, availRes] = await Promise.all([
-        axios.get(`${API}/dashboard`, { params: { weekStart: targetWeek } }),
-        axios.get(`${API}/availability`, { params: { weekStart: targetWeek } }).catch(() => ({ data: { availability: [] } }))
-      ]);
+      const res = await axios.get(`${API}/dashboard`, {
+        params: { weekStart: targetWeek },
+        skipGlobalLoader: Boolean(cached)
+      });
 
       const data = res.data || {};
       const activeShops = data.shops || [];
@@ -219,7 +219,7 @@ export default function WeeklyRotaPlanner() {
       setShops(activeShops);
       setEmployees(activeEmployees);
       setCurrentRota(rota);
-      setAvailabilities(availRes?.data?.availability || []);
+      setAvailabilities(data.availability || []);
 
       // 1. Build initial Shop Rosters
       const rosters = {};
@@ -278,7 +278,7 @@ export default function WeeklyRotaPlanner() {
         activeShops,
         activeEmployees,
         rota,
-        availabilities: availRes?.data?.availability || [],
+        availabilities: data.availability || [],
         shopRosters: rosters,
         cells: newCells,
         fetchedAt: Date.now()

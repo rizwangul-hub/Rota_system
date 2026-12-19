@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { subscribeLoading, resetLoading } from '../utils/loadingManager';
 
 const DAROOD_SHARIF = 'صلى الله عليه وآله وسلم';
-const FLICKER_DELAY_MS = 120;
+const FLICKER_DELAY_MS = 250;
 
 export default function DaroodLoadingOverlay({ visible: controlledVisible }) {
   const [activeCount, setActiveCount] = useState(0);
