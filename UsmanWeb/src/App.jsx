@@ -32,9 +32,9 @@ import {
   parseTimeInput,
   getSundayWeekStart
 } from './utils/time';
-import logoImg from './assets/app-logo.png';
-const usmanAvatar = '/usman.png';
-const adeelAvatar = '/adeel.jpg';
+import logoImg from './assets/app-logo-small.png';
+const usmanAvatar = '/usman-avatar.jpg';
+const adeelAvatar = '/adeel-avatar.jpg';
 import RotaIntroAnimation from './components/RotaIntroAnimation';
 import AttendanceCelebration from './components/AttendanceCelebration';
 import InstallAppBanner from './components/InstallAppBanner';
@@ -200,16 +200,17 @@ export default function App() {
   }, []);
 
   // Load rota and attendance for date
-  const loadRotaForDate = useCallback(async (dateObj) => {
+  const loadRotaForDate = useCallback(async (dateObj, { silent = false } = {}) => {
     const dateStr = toDateString(dateObj);
     const weekStart = getSundayWeekStart(dateObj);
+    const requestOptions = silent ? { skipGlobalLoader: true } : undefined;
 
     // Fetch employees, existing attendance, default shop shift, AND Weekly Rota in parallel!
     const [empRes, attRes, shiftRes, rotaRes] = await Promise.all([
-      api.get('/employees?status=Active').catch(() => ({ data: { success: false, employees: [] } })),
-      api.get(`/attendance?dateString=${dateStr}`).catch(() => ({ data: { success: false, records: [] } })),
-      api.get(`/shops/default-shift?date=${dateStr}`).catch(() => ({ data: { success: false } })),
-      api.get(`/rota/week/${weekStart}`).catch(() => ({ data: { success: false } }))
+      api.get('/employees?status=Active', requestOptions).catch(() => ({ data: { success: false, employees: [] } })),
+      api.get(`/attendance?dateString=${dateStr}`, requestOptions).catch(() => ({ data: { success: false, records: [] } })),
+      api.get(`/shops/default-shift?date=${dateStr}`, requestOptions).catch(() => ({ data: { success: false } })),
+      api.get(`/rota/week/${weekStart}`, requestOptions).catch(() => ({ data: { success: false } }))
     ]);
 
     const activeEmployees = empRes.data?.success ? empRes.data.employees : [];
@@ -302,32 +303,34 @@ export default function App() {
 
       const isLocked = Boolean(existing && ['Checked', 'Finalized'].includes(existing.approvalStatus));
 
-      if (existing && isLocked) {
-        // ── 1. LOCKED / FINALIZED BY SARFRAZ: Preserve audited check ────────
+      if (existing) {
+        // ── 1. SAVED OR LOCKED ATTENDANCE RECORD: Always takes priority over Weekly Rota ──
         const isAbsent = existing.status === 'Absent';
+        const savedShopId = isAbsent ? undefined : (existing.shop?._id || existing.shop?.toString());
         return {
           attendanceId: existing._id,
           employeeId: emp._id,
           employeeName: existing.employeeName || emp.name,
           empCode: existing.employeeId || emp.employeeId,
-          shopId: existing.shop?._id || existing.shop?.toString(),
+          shopId: savedShopId,
           shiftStart: isAbsent ? '' : (parseTimeInput(existing.shiftStart, 'start') || defaultShiftStart),
           shiftEnd: isAbsent ? '' : (parseTimeInput(existing.shiftEnd, 'end') || defaultShiftEnd),
           timeReached: isAbsent ? '' : (parseTimeInput(existing.timeReached, 'start') || parseTimeInput(existing.shiftStart, 'start') || defaultShiftStart),
           workerEndTime: isAbsent ? '' : (parseTimeInput(existing.workerEndTime, 'end') || parseTimeInput(existing.shiftEnd, 'end') || defaultShiftEnd),
           status: existing.status || 'Present',
           remarks: existing.remarks || '',
-          recordedShopName: existing.shopName || '',
-          recordedShopId: existing.shop?._id || existing.shop?.toString(),
+          recordedShopName: isAbsent ? '' : (existing.shopName || ''),
+          recordedShopId: savedShopId,
           approvalStatus: existing.approvalStatus || 'Pending Review',
-          isLocked: true,
+          isLocked,
           isSaved: true,
+          isDirty: false,
           fromWeeklyRota: false
         };
       } else if (rotaInfo && rotaInfo.isOff) {
-        // ── 2. SCHEDULED OFF IN ADMIN'S WEEKLY ROTA -> SET ABSENT & CLEAR SHOP ───
+        // ── 2. SCHEDULED OFF IN ADMIN'S WEEKLY ROTA (only when not yet saved) -> SET ABSENT & CLEAR SHOP ───
         return {
-          attendanceId: existing?._id,
+          attendanceId: undefined,
           employeeId: emp._id,
           employeeName: emp.name,
           empCode: emp.employeeId,
@@ -337,16 +340,17 @@ export default function App() {
           timeReached: '',
           workerEndTime: '',
           status: 'Absent',
-          remarks: existing?.remarks || '',
+          remarks: '',
           recordedShopName: '',
           recordedShopId: undefined,
-          approvalStatus: existing?.approvalStatus || 'Pending Review',
+          approvalStatus: 'Pending Review',
           isLocked: false,
-          isSaved: Boolean(existing),
+          isSaved: false,
+          isDirty: false,
           fromWeeklyRota: true
         };
       } else if (rotaInfo && rotaInfo.isWorking && rotaInfo.shopId) {
-        // ── 3. ASSIGNED WORK LOCATION IN ADMIN'S ROTA -> ALWAYS LIVE-UPDATE SHOP ───
+        // ── 3. ASSIGNED WORK LOCATION IN ADMIN'S ROTA (only when not yet saved) -> AUTO-FILL SHOP ───
         const autoShopId = rotaInfo.shopId;
         let start = rotaInfo.startTime || defaultShiftStart;
         let end = rotaInfo.endTime || defaultShiftEnd;
@@ -366,50 +370,28 @@ export default function App() {
           end = isEdgware ? (dayOfWeek === 0 ? '18:00' : '18:30') : dayOfWeek === 0 ? '17:00' : dayOfWeek === 6 ? '18:00' : '19:00';
         }
 
-        const currentStatus = existing?.status === 'Absent' ? 'Present' : (existing?.status || 'Present');
         return {
-          attendanceId: existing?._id,
+          attendanceId: undefined,
           employeeId: emp._id,
           employeeName: emp.name,
           empCode: emp.employeeId,
           shopId: autoShopId,
-          shiftStart: parseTimeInput(existing?.shiftStart, 'start') || start,
-          shiftEnd: parseTimeInput(existing?.shiftEnd, 'end') || end,
-          timeReached: parseTimeInput(existing?.timeReached, 'start') || start,
-          workerEndTime: parseTimeInput(existing?.workerEndTime, 'end') || end,
-          status: currentStatus,
-          remarks: existing?.remarks || '',
-          recordedShopName: existing?.shopName || '',
-          recordedShopId: existing?.shop?._id || existing?.shop?.toString(),
-          approvalStatus: existing?.approvalStatus || 'Pending Review',
+          shiftStart: start,
+          shiftEnd: end,
+          timeReached: start,
+          workerEndTime: end,
+          status: 'Present',
+          remarks: '',
+          recordedShopName: '',
+          recordedShopId: undefined,
+          approvalStatus: 'Pending Review',
           isLocked: false,
-          isSaved: Boolean(existing),
+          isSaved: false,
+          isDirty: false,
           fromWeeklyRota: true
         };
-      } else if (existing) {
-        // ── 4. EXISTING RECORD (NO ROTA ASSIGNMENT FOR THIS DATE) ─────────────
-        const isAbsent = existing.status === 'Absent';
-        return {
-          attendanceId: existing._id,
-          employeeId: emp._id,
-          employeeName: existing.employeeName || emp.name,
-          empCode: existing.employeeId || emp.employeeId,
-          shopId: existing.shop?._id || existing.shop?.toString(),
-          shiftStart: isAbsent ? '' : (parseTimeInput(existing.shiftStart, 'start') || defaultShiftStart),
-          shiftEnd: isAbsent ? '' : (parseTimeInput(existing.shiftEnd, 'end') || defaultShiftEnd),
-          timeReached: isAbsent ? '' : (parseTimeInput(existing.timeReached, 'start') || parseTimeInput(existing.shiftStart, 'start') || defaultShiftStart),
-          workerEndTime: isAbsent ? '' : (parseTimeInput(existing.workerEndTime, 'end') || parseTimeInput(existing.shiftEnd, 'end') || defaultShiftEnd),
-          status: existing.status || 'Present',
-          remarks: existing.remarks || '',
-          recordedShopName: existing.shopName || '',
-          recordedShopId: existing.shop?._id || existing.shop?.toString(),
-          approvalStatus: existing.approvalStatus || 'Pending Review',
-          isLocked: false,
-          isSaved: true,
-          fromWeeklyRota: false
-        };
       } else {
-        // ── 5. NEW RECORD FALLBACK (DEFAULT HOME SHOP) ───────────────────────
+        // ── 4. NEW RECORD FALLBACK (DEFAULT HOME SHOP) ───────────────────────
         let autoShopId = undefined;
         let start = defaultShiftStart;
         let end = defaultShiftEnd;
@@ -492,35 +474,53 @@ export default function App() {
   };
 
   // Live sync with Admin's Weekly Rota changes:
-  // Automatically detects when Admin updates the rota on window focus, tab visibility, or every 20 seconds.
+  // Automatically detects when Admin updates the rota on window focus, tab visibility, or every 60 seconds.
   useEffect(() => {
     if (!token) return;
+
+    let syncInFlight = false;
 
     const silentSync = async () => {
       // Don't interrupt if user is actively editing a form input
       const activeEl = document.activeElement;
       const isEditing = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA');
-      if (isEditing || document.hidden) return;
+      if (isEditing || document.hidden || syncInFlight) return;
 
+      syncInFlight = true;
       try {
-        const freshRows = await loadRotaForDate(currentDate);
+        const freshRows = await loadRotaForDate(currentDate, { silent: true });
         setWorkerRows((prev) => {
-          // Check if any shop, status, or times from rota have changed
-          const changed = freshRows.some((fresh, idx) => {
-            const current = prev[idx];
-            if (!current) return true;
-            return (
+          if (!prev.length) return freshRows;
+          const prevByEmpId = new Map(prev.map((row) => [String(row.employeeId), row]));
+          let changed = freshRows.length !== prev.length;
+          const merged = freshRows.map((fresh, idx) => {
+            const current = prevByEmpId.get(String(fresh.employeeId)) || prev[idx];
+            if (!current) {
+              changed = true;
+              return fresh;
+            }
+            // Never overwrite unsaved manual edits made by the operator
+            if (current.isDirty) {
+              return current;
+            }
+            const rowChanged = (
               fresh.shopId !== current.shopId ||
               fresh.status !== current.status ||
               fresh.fromWeeklyRota !== current.fromWeeklyRota ||
+              fresh.isSaved !== current.isSaved ||
+              fresh.isLocked !== current.isLocked ||
               fresh.shiftStart !== current.shiftStart ||
               fresh.shiftEnd !== current.shiftEnd
             );
+            if (rowChanged) changed = true;
+            return rowChanged ? fresh : current;
           });
-          return changed ? freshRows : prev;
+          return changed ? merged : prev;
         });
       } catch {
         // Silently ignore background polling errors
+      } finally {
+        syncInFlight = false;
       }
     };
 
@@ -530,7 +530,7 @@ export default function App() {
 
     window.addEventListener('focus', handleFocusOrVisible);
     document.addEventListener('visibilitychange', handleFocusOrVisible);
-    const interval = setInterval(silentSync, 20000);
+    const interval = setInterval(silentSync, 60000);
 
     return () => {
       window.removeEventListener('focus', handleFocusOrVisible);
@@ -575,6 +575,7 @@ export default function App() {
         shiftEnd: '',
         timeReached: '',
         workerEndTime: '',
+        isDirty: true,
         fromWeeklyRota: false
       };
     } else if (field === 'status' && value !== 'Absent' && updated[index].status === 'Absent') {
@@ -587,6 +588,7 @@ export default function App() {
         shiftEnd: updated[index].shiftEnd || defaultEnd,
         timeReached: updated[index].timeReached || defaultStart,
         workerEndTime: updated[index].workerEndTime || defaultEnd,
+        isDirty: true,
         fromWeeklyRota: false
       };
     } else {
@@ -596,7 +598,7 @@ export default function App() {
       } else if (['shiftEnd', 'workerEndTime'].includes(field)) {
         finalVal = parseTimeInput(value, 'end') || value;
       }
-      updated[index] = { ...updated[index], [field]: finalVal };
+      updated[index] = { ...updated[index], [field]: finalVal, isDirty: true };
     }
     setWorkerRows(updated);
   };
@@ -626,6 +628,7 @@ export default function App() {
         return {
           ...item,
           shopId,
+          isDirty: true,
           fromWeeklyRota: false, // User manually changed it
           shiftStart: fastStart,
           shiftEnd: fastEnd,
@@ -786,6 +789,8 @@ export default function App() {
           attendanceId: res.data.record?._id || next[index].attendanceId,
           status: res.data.record?.status || next[index].status,
           isSaved: true,
+          isDirty: false,
+          fromWeeklyRota: false,
           approvalStatus: 'Pending Review',
           recordedShopName: isAbsent ? '' : shopObj?.name || '',
           recordedShopId: isAbsent ? undefined : row.shopId,
