@@ -1,0 +1,1 @@
+function i(e){const t=/^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(e||"");if(!t)return e||"";let r=Number(t[1]);const n=Number(t[2]);if(r>23||n>59)return e;r>=1&&r<=7&&(r+=12);const o=r>=12?"PM":"AM";return`${r%12||12}:${t[2]} ${o}`}export{i as f};

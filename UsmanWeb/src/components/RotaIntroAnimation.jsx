@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import logoImg from '../assets/app-logo.png';
+import logoImg from '../assets/app-logo-small.png';
 
 /**
  * RotaIntroAnimation

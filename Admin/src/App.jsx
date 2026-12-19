@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { PanelLeftOpen } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -9,24 +9,23 @@ import { AnnouncementProvider } from './context/AnnouncementContext';
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
 
-// Pages
-import Login from './pages/Login';
-import AdminDashboard from './pages/AdminDashboard';
-import SarfrazAttendance from './pages/SarfrazAttendance';
-import WeeklySalaryPage from './pages/WeeklySalaryPage';
-import SalaryDistributor from './pages/SalaryDistributor';
-import Employees from './pages/Employees';
-import EmployeeDetail from './pages/EmployeeDetail';
-import WorkerAccountsPage from './pages/WorkerAccountsPage';
-import BonusPage from './pages/BonusPage';
-import ReportsPage from './pages/ReportsPage';
-import SettingsPage from './pages/SettingsPage';
-import AuditPage from './pages/AuditPage';
-import WeeklyRotaPlanner from './pages/WeeklyRotaPlanner';
-import AiRotaAssistantPage from './pages/AiRotaAssistantPage';
-import LeaveManagementPage from './pages/LeaveManagementPage';
-import AnnouncementManagementPage from './pages/AnnouncementManagementPage';
-import IdVerificationPage from './pages/IdVerificationPage';
+const Login = lazy(() => import('./pages/Login'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const SarfrazAttendance = lazy(() => import('./pages/SarfrazAttendance'));
+const WeeklySalaryPage = lazy(() => import('./pages/WeeklySalaryPage'));
+const SalaryDistributor = lazy(() => import('./pages/SalaryDistributor'));
+const Employees = lazy(() => import('./pages/Employees'));
+const EmployeeDetail = lazy(() => import('./pages/EmployeeDetail'));
+const WorkerAccountsPage = lazy(() => import('./pages/WorkerAccountsPage'));
+const BonusPage = lazy(() => import('./pages/BonusPage'));
+const ReportsPage = lazy(() => import('./pages/ReportsPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const AuditPage = lazy(() => import('./pages/AuditPage'));
+const WeeklyRotaPlanner = lazy(() => import('./pages/WeeklyRotaPlanner'));
+const AiRotaAssistantPage = lazy(() => import('./pages/AiRotaAssistantPage'));
+const LeaveManagementPage = lazy(() => import('./pages/LeaveManagementPage'));
+const AnnouncementManagementPage = lazy(() => import('./pages/AnnouncementManagementPage'));
+const IdVerificationPage = lazy(() => import('./pages/IdVerificationPage'));
 import AiAssistantWidget from './components/AiAssistantWidget';
 import AuthLoadingScreen from './components/AuthLoadingScreen';
 import DaroodLoadingOverlay from './components/DaroodLoadingOverlay';
@@ -105,6 +104,7 @@ export default function App() {
           <SystemUpdateProvider>
             <SidebarProvider>
               <BrowserRouter>
+              <Suspense fallback={<div role="status" style={{ minHeight: '60vh', display: 'grid', placeItems: 'center' }}>Loading page...</div>}>
               <Routes>
                 <Route path="/login" element={<Login />} />
 
@@ -261,6 +261,7 @@ export default function App() {
                 {/* Default Route */}
                 <Route path="*" element={<RoleDefaultRedirect />} />
               </Routes>
+              </Suspense>
             </BrowserRouter>
           </SidebarProvider>
         </SystemUpdateProvider>

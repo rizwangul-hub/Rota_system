@@ -62,7 +62,7 @@ export default function WorkerWelcome() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', paddingTop: '8px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-            <img src="/logo.jpg" alt="Pixx" style={{ width: '32px', height: '24px', objectFit: 'contain' }} />
+            <img src="/logo-small.jpg" alt="Pixx" style={{ width: '32px', height: '24px', objectFit: 'contain' }} />
           </div>
           <div>
             <div style={{ fontSize: '15px', fontWeight: 700, letterSpacing: '-0.2px' }}>PIXX WORKER</div>

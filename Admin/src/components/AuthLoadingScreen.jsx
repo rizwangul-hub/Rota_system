@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, RefreshCw, Lock } from 'lucide-react';
-import rotaLogo from '../assets/rota.png';
+import rotaLogo from '../assets/rota-small.png';
 
 export default function AuthLoadingScreen({ onRetry }) {
   const [statusIndex, setStatusIndex] = useState(0);

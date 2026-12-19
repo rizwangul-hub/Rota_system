@@ -19,7 +19,7 @@ import {
   Megaphone,
   QrCode
 } from 'lucide-react';
-const logo = '/logo.jpg';
+const logo = '/logo-small.jpg';
 import { useSidebar } from '../context/SidebarContext';
 
 export default function Sidebar({ mobileOpen: propMobileOpen, setMobileOpen: propSetMobileOpen }) {

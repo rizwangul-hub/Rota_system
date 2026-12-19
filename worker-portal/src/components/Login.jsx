@@ -87,7 +87,7 @@ export default function Login() {
         {/* Brand Header */}
         <div style={{ textAlign: 'center', marginBottom: '24px' }}>
           <div style={{ display: 'inline-flex', padding: '6px', background: '#ffffff', borderRadius: '12px', marginBottom: '12px' }}>
-            <img src="/logo.jpg" alt="PIXX Logo" style={{ width: '48px', height: '36px', objectFit: 'contain' }} />
+            <img src="/logo-small.jpg" alt="PIXX Logo" style={{ width: '48px', height: '36px', objectFit: 'contain' }} />
           </div>
           <h1 style={{ fontSize: '22px', fontWeight: 700, letterSpacing: '-0.3px', margin: '0 0 4px' }}>
             Worker Portal

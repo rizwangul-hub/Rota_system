@@ -19,7 +19,7 @@ import {
   Monitor
 } from 'lucide-react';
 import AuthLoadingScreen from '../components/AuthLoadingScreen';
-const logo = '/logo.jpg';
+const logo = '/logo-small.jpg';
 
 export default function Login() {
   const { user, loading: authLoading, login, retryAuth } = useAuth();

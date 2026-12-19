@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Smartphone, Download, Share, PlusSquare, Check, X, ArrowUpRight } from 'lucide-react';
-import newLogo from '../assets/app-logo.png';
+import newLogo from '../assets/app-logo-small.png';
 
 /**
  * InstallAppBanner

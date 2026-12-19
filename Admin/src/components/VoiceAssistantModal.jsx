@@ -28,7 +28,7 @@ import {
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
-import rotaLogo from '../assets/rota.png';
+import rotaLogo from '../assets/rota-small.png';
 import { API_BASE_URL } from '../context/AuthContext';
 
 /**

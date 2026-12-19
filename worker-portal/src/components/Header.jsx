@@ -32,7 +32,7 @@ export default function Header({ worker, unreadAnnouncements = 0, onOpenProfile,
       <div className="header-top">
         <div className="header-brand">
           <div className="brand-logo-wrap">
-            <img src="/logo.jpg" alt="Pixx Logo" className="brand-logo-img" />
+            <img src="/logo-small.jpg" alt="Pixx Logo" className="brand-logo-img" />
           </div>
           <div>
             <div className="brand-title">PIXX ROTA</div>

@@ -1,9 +1,9 @@
 import React, { useState, useRef } from 'react';
 import { Camera, X, Check, RefreshCw, User, ShieldCheck, Trash2 } from 'lucide-react';
 import api from '../services/api';
-import logoDefault from '../assets/app-logo.png';
-const usmanDefault = '/usman.png';
-const adeelDefault = '/adeel.jpg';
+import logoDefault from '../assets/app-logo-small.png';
+const usmanDefault = '/usman-avatar.jpg';
+const adeelDefault = '/adeel-avatar.jpg';
 
 /**
  * Compresses an image file to a maximum dimension and quality using HTML5 Canvas.
