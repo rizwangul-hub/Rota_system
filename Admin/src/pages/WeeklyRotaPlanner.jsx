@@ -2265,17 +2265,14 @@ export default function WeeklyRotaPlanner() {
             {floatingArslanEmployees.map(emp => {
               const anchorShopId = getArslanAnchorShopId(emp._id);
               return (
-                <div key={emp._id} className="sheet-shop-block" style={{ marginTop: '14px', borderTop: '2px solid #c4b5fd' }}>
+                <div key={emp._id} className="sheet-shop-section" style={{ backgroundColor: '#f5f3ff' }}>
                   <div
-                    className="sheet-shop-header"
-                    style={{
-                      backgroundColor: '#ede9fe',
-                      borderBottom: '2px solid #c4b5fd'
-                    }}
+                    className="sheet-shop-header-row"
+                    style={{ backgroundColor: '#ede9fe' }}
                   >
-                    <div className="sheet-shop-title" style={{ color: '#4c1d95', fontWeight: 900 }}>
+                    <span className="sheet-shop-name-title" style={{ color: '#4c1d95' }}>
                       {emp.name}
-                    </div>
+                    </span>
                   </div>
 
                   <div className="sheet-subhead-row dates-row" style={{ backgroundColor: '#ede9fe' }}>
