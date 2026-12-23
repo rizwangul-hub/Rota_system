@@ -795,6 +795,37 @@ function addIncomingWorkersToRosters(rosterMap, assignments, employeesById, shop
   });
 }
 
+function isFloatingArslan(name) {
+  return typeof name === 'string' && /ars[al]*an/i.test(name);
+}
+
+function resolveFloatingDayDisplay(empId, dateIso, employeeDayAssignments, cellMap, shopsById, allShops) {
+  const dayAssignment = employeeDayAssignments.get(`${empId}:${dateIso}`);
+  if (dayAssignment?.status === 'WORKING') {
+    const sName = dayAssignment.shopName || shopsById[dayAssignment.shopId] || 'Shop';
+    const customNote = (dayAssignment.assignmentStatus === 'CUSTOM' && dayAssignment.note && !dayAssignment.note.startsWith('Loaned') && !dayAssignment.note.startsWith('At '))
+      ? dayAssignment.note
+      : '';
+    return { status: 'LOANED', label: customNote ? `${sName} (${customNote})` : sName, shopName: sName };
+  }
+  if (dayAssignment?.status === 'OFF') {
+    return { status: 'OFF', label: 'OFF', shopName: '' };
+  }
+  for (const s of allShops) {
+    const cell = cellMap[`${id(s._id)}:${empId}:${dateIso}`];
+    if (!cell) continue;
+    if (cell.status === 'LOANED') {
+      const targetShop = shopsById[id(cell.shopId)] || 'Shop';
+      return { status: 'LOANED', label: targetShop, shopName: targetShop };
+    }
+    if (cell.status === 'AVAILABLE' || cell.status === 'CUSTOM') {
+      const sName = shopsById[id(s._id)] || s.name;
+      return { status: 'LOANED', label: cell.note ? `${sName} (${cell.note})` : sName, shopName: sName };
+    }
+  }
+  return { status: 'OFF', label: 'OFF', shopName: '' };
+}
+
 function filterUnavailableShopRosterEmployees(rosterMap, weekDates, cellMap, employeeDayAssignments) {
   Object.entries(rosterMap).forEach(([shopId, roster]) => {
     roster.employees = roster.employees.filter(employee =>
@@ -973,10 +1004,11 @@ exports.exportExcel = async (req, res) => {
 
     for (const shopId of shopOrder) {
       const roster = rosterMap[shopId] || { shopName: shopsById[shopId] || 'Shop', employees: [] };
+      const visibleEmployees = roster.employees.filter(emp => !isFloatingArslan(emp.name));
       const hasAssignedWorkers = (rota.assignments || []).some(assignment =>
-        assignment.status !== 'OFF' && getActualShopId(assignment) === shopId
+        assignment.status !== 'OFF' && getActualShopId(assignment) === shopId && !isFloatingArslan(rosterEmployeesById.get(id(assignment.employeeId))?.name)
       );
-      if (roster.employees.length === 0 && !hasAssignedWorkers) continue;
+      if (visibleEmployees.length === 0 && !hasAssignedWorkers) continue;
       const palette = getShopPalette(roster.shopName);
 
       // Shop Header Row (Merged A..H)
@@ -1031,24 +1063,30 @@ exports.exportExcel = async (req, res) => {
 
       // Worker Rows
       const shopWorkersByDay = Array.from({ length: 7 }, () => new Set());
-      roster.employees.forEach((emp, empIdx) => {
-        const row = sheet.getRow(currentRowNum);
-        row.height = 20;
-        const nameC = row.getCell(1);
-        nameC.value = emp.name;
-        nameC.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
-        nameC.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
-        nameC.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: empIdx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC' } };
-        nameC.border = thinBorder;
+      let visibleEmpIdx = 0;
+      roster.employees.forEach((emp) => {
+        const isFloating = isFloatingArslan(emp.name);
+        const row = isFloating ? null : sheet.getRow(currentRowNum);
+        if (row) {
+          row.height = 20;
+          const nameC = row.getCell(1);
+          nameC.value = emp.name;
+          nameC.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+          nameC.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+          nameC.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: visibleEmpIdx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC' } };
+          nameC.border = thinBorder;
+        }
 
         for (let i = 0; i < 7; i++) {
-          const c = row.getCell(2 + i);
+          const c = row ? row.getCell(2 + i) : null;
           const key = `${shopId}:${emp._id}:${weekDates[i].iso}`;
           const cell = cellMap[key];
           const dayAssignment = employeeDayAssignments.get(`${emp._id}:${weekDates[i].iso}`);
-          c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: empIdx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC' } };
-          c.border = thinBorder;
-          c.alignment = { horizontal: 'center', vertical: 'middle' };
+          if (c) {
+            c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: visibleEmpIdx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC' } };
+            c.border = thinBorder;
+            c.alignment = { horizontal: 'center', vertical: 'middle' };
+          }
 
           if (dayAssignment?.status === 'WORKING') {
             if (dayAssignment.shopId === shopId) {
@@ -1059,42 +1097,57 @@ exports.exportExcel = async (req, res) => {
               } else if (dayAssignment.assignmentStatus === 'CUSTOM' && dayAssignment.note && !dayAssignment.note.startsWith('Loaned') && !dayAssignment.note.startsWith('At ')) {
                 customNote = dayAssignment.note;
               }
-              c.value = customNote ? (customNote.startsWith('Available') ? customNote : `Available (${customNote})`) : 'Available';
-              c.font = { name: 'Arial', size: 8, bold: false, color: { argb: 'FF0F172A' } };
-            } else {
+              if (c) {
+                c.value = customNote ? (customNote.startsWith('Available') ? customNote : `Available (${customNote})`) : 'Available';
+                c.font = { name: 'Arial', size: 8, bold: false, color: { argb: 'FF0F172A' } };
+              }
+            } else if (c) {
               c.value = dayAssignment.shopName || shopsById[dayAssignment.shopId] || 'Other shop';
               c.font = { name: 'Arial', size: 8, bold: true, color: { argb: 'FF2563EB' } };
             }
           } else if (dayAssignment?.status === 'OFF') {
-            c.value = 'OFF';
-            c.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFDC2626' } };
-          } else if (cell) {
-            if (cell.status === 'OFF') {
+            if (c) {
               c.value = 'OFF';
               c.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFDC2626' } };
+            }
+          } else if (cell) {
+            if (cell.status === 'OFF') {
+              if (c) {
+                c.value = 'OFF';
+                c.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFDC2626' } };
+              }
             } else if (cell.status === 'LOANED') {
               const actualShop = getActualShopId(cell);
               if (actualShop === shopId) {
                 shopWorkersByDay[i].add(id(emp._id));
-                c.value = cell.note ? (cell.note.startsWith('Available') ? cell.note : `Available (${cell.note})`) : 'Available';
-                c.font = { name: 'Arial', size: 8, bold: false, color: { argb: 'FF0F172A' } };
-              } else {
+                if (c) {
+                  c.value = cell.note ? (cell.note.startsWith('Available') ? cell.note : `Available (${cell.note})`) : 'Available';
+                  c.font = { name: 'Arial', size: 8, bold: false, color: { argb: 'FF0F172A' } };
+                }
+              } else if (c) {
                 const targetShop = shopsById[id(cell.shopId)] || cell.note || 'Loaned';
                 c.value = targetShop;
                 c.font = { name: 'Arial', size: 8, bold: true, color: { argb: 'FF2563EB' } };
               }
             } else {
               shopWorkersByDay[i].add(id(emp._id));
-              c.value = cell.note ? (cell.note.startsWith('Available') ? cell.note : `Available (${cell.note})`) : 'Available';
-              c.font = { name: 'Arial', size: 8, bold: false, color: { argb: 'FF0F172A' } };
+              if (c) {
+                c.value = cell.note ? (cell.note.startsWith('Available') ? cell.note : `Available (${cell.note})`) : 'Available';
+                c.font = { name: 'Arial', size: 8, bold: false, color: { argb: 'FF0F172A' } };
+              }
             }
           } else {
             shopWorkersByDay[i].add(id(emp._id));
-            c.value = 'Available';
-            c.font = { name: 'Arial', size: 8, bold: false, color: { argb: 'FF0F172A' } };
+            if (c) {
+              c.value = 'Available';
+              c.font = { name: 'Arial', size: 8, bold: false, color: { argb: 'FF0F172A' } };
+            }
           }
         }
-        currentRowNum++;
+        if (!isFloating) {
+          visibleEmpIdx++;
+          currentRowNum++;
+        }
       });
 
       for (const assignment of rota.assignments || []) {
@@ -1125,6 +1178,36 @@ exports.exportExcel = async (req, res) => {
       }
       currentRowNum++;
     }
+
+    // Floating Arslan Row at Bottom of Excel Rota
+    const floatingExcelEmployees = Array.from(rosterEmployeesById.values()).filter(emp => isFloatingArslan(emp.name));
+    floatingExcelEmployees.forEach(emp => {
+      const fRow = sheet.getRow(currentRowNum);
+      fRow.height = 20;
+      const nameC = fRow.getCell(1);
+      nameC.value = emp.name;
+      nameC.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+      nameC.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+      nameC.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
+      nameC.border = thinBorder;
+
+      for (let i = 0; i < 7; i++) {
+        const c = fRow.getCell(2 + i);
+        const resolved = resolveFloatingDayDisplay(emp._id, weekDates[i].iso, employeeDayAssignments, cellMap, shopsById, allShops);
+        c.value = resolved.label;
+        c.alignment = { horizontal: 'center', vertical: 'middle' };
+        c.border = thinBorder;
+        if (resolved.status === 'OFF') {
+          c.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFDC2626' } };
+          c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF2F2' } };
+        } else {
+          const shopPal = getShopPalette(resolved.shopName);
+          c.font = { name: 'Arial', size: 8.5, bold: true, color: { argb: 'FF0F172A' } };
+          c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: shopPal.excelFill || 'FFE0E7FF' } };
+        }
+      }
+      currentRowNum++;
+    });
 
     // Grand Total Row (Bottom across all shops)
     const gRow = sheet.getRow(currentRowNum);
@@ -1371,16 +1454,17 @@ exports.exportPdf = async (req, res) => {
 
     for (const shopId of shopOrder) {
       const roster = rosterMap[shopId] || { shopName: shopsById[shopId] || 'Shop', employees: [] };
+      const visibleEmployees = roster.employees.filter(emp => !isFloatingArslan(emp.name));
       const hasAssignedWorkers = (rota.assignments || []).some(assignment =>
-        assignment.status !== 'OFF' && getActualShopId(assignment) === shopId
+        assignment.status !== 'OFF' && getActualShopId(assignment) === shopId && !isFloatingArslan(rosterEmployeesById.get(id(assignment.employeeId))?.name)
       );
-      if (roster.employees.length === 0 && !hasAssignedWorkers) continue;
+      if (visibleEmployees.length === 0 && !hasAssignedWorkers) continue;
       const palette = getShopPalette(roster.shopName);
 
       const ROW_H   = 17;
       const HEAD_H  = 20;
       const TOTAL_H = 16;
-      const shopBlockH = HEAD_H + ROW_H + ROW_H + roster.employees.length * ROW_H + TOTAL_H;
+      const shopBlockH = HEAD_H + ROW_H + ROW_H + visibleEmployees.length * ROW_H + TOTAL_H;
 
       if (y + shopBlockH > PAGE_H - MARGIN - 25) {
         doc.addPage({ size: 'A4', layout: 'landscape', margin: MARGIN });
@@ -1419,20 +1503,25 @@ exports.exportPdf = async (req, res) => {
 
       const shopWorkersByDay = Array.from({ length: 7 }, () => new Set());
       roster.employees.forEach(emp => {
-        if (y + ROW_H > PAGE_H - MARGIN - 40) {
+        const isFloating = isFloatingArslan(emp.name);
+        if (!isFloating && y + ROW_H > PAGE_H - MARGIN - 40) {
           doc.addPage({ size: 'A4', layout: 'landscape', margin: MARGIN });
           y = MARGIN;
           drawPageHeader();
         }
 
-        // PURE WHITE ROW BACKGROUND - OTHER SHOP BACKGROUND REMOVED
-        fillRect(MARGIN, y, usableW, ROW_H, '#ffffff');
-        drawCellBorder(MARGIN, y, NAME_COL, ROW_H, '#cbd5e1', 0.5);
-        cellText(emp.name, MARGIN + 4, y, NAME_COL - 6, ROW_H, '#0f172a', 8.5, true, 'left');
+        if (!isFloating) {
+          // PURE WHITE ROW BACKGROUND - OTHER SHOP BACKGROUND REMOVED
+          fillRect(MARGIN, y, usableW, ROW_H, '#ffffff');
+          drawCellBorder(MARGIN, y, NAME_COL, ROW_H, '#cbd5e1', 0.5);
+          cellText(emp.name, MARGIN + 4, y, NAME_COL - 6, ROW_H, '#0f172a', 8.5, true, 'left');
+        }
 
         for (let i = 0; i < 7; i++) {
           const x = MARGIN + NAME_COL + i * DAY_COL;
-          drawCellBorder(x, y, DAY_COL, ROW_H, '#cbd5e1', 0.5);
+          if (!isFloating) {
+            drawCellBorder(x, y, DAY_COL, ROW_H, '#cbd5e1', 0.5);
+          }
 
           const key = `${shopId}:${emp._id}:${weekDates[i].iso}`;
           const cell = cellMap[key];
@@ -1503,22 +1592,26 @@ exports.exportPdf = async (req, res) => {
             shopWorkersByDay[i].add(id(emp._id));
           }
 
-          if (status === 'OFF') {
-            // Soft red pill for OFF
-            drawPill(x, y, DAY_COL, ROW_H, '#fee2e2', 'OFF', '#dc2626', 8.5, true);
-          } else if (status === 'LOANED') {
-            // Pill matching the assigned target shop's color
-            const targetPalette = getShopPalette(label);
-            const loanedFontSize = label.length > 14 ? 6.5 : (label.length > 9 ? 7.5 : 8);
-            drawPill(x, y, DAY_COL, ROW_H, targetPalette.pillBg || targetPalette.pdfHex || '#e0e7ff', label, targetPalette.text || '#1e40af', loanedFontSize, true);
-          } else {
-            // Available or custom hours: clean dark text on pure white background
-            const availFontSize = label.length > 20 ? 6.5 : (label.length > 13 ? 7.5 : 8.5);
-            cellText(label, x, y, DAY_COL, ROW_H, '#0f172a', availFontSize, label === 'Available', 'center');
+          if (!isFloating) {
+            if (status === 'OFF') {
+              // Soft red pill for OFF
+              drawPill(x, y, DAY_COL, ROW_H, '#fee2e2', 'OFF', '#dc2626', 8.5, true);
+            } else if (status === 'LOANED') {
+              // Pill matching the assigned target shop's color
+              const targetPalette = getShopPalette(label);
+              const loanedFontSize = label.length > 14 ? 6.5 : (label.length > 9 ? 7.5 : 8);
+              drawPill(x, y, DAY_COL, ROW_H, targetPalette.pillBg || targetPalette.pdfHex || '#e0e7ff', label, targetPalette.text || '#1e40af', loanedFontSize, true);
+            } else {
+              // Available or custom hours: clean dark text on pure white background
+              const availFontSize = label.length > 20 ? 6.5 : (label.length > 13 ? 7.5 : 8.5);
+              cellText(label, x, y, DAY_COL, ROW_H, '#0f172a', availFontSize, label === 'Available', 'center');
+            }
           }
         }
 
-        y += ROW_H;
+        if (!isFloating) {
+          y += ROW_H;
+        }
       });
 
       for (const assignment of rota.assignments || []) {
@@ -1539,6 +1632,35 @@ exports.exportPdf = async (req, res) => {
         cellText(String(totals[i]), x, y, DAY_COL, TOTAL_H, palette.text || '#0f172a', 9, true, 'center');
       }
       y += TOTAL_H + 8;
+    }
+
+    // Floating Arslan Row at Bottom of PDF Rota
+    const floatingPdfEmployees = Array.from(rosterEmployeesById.values()).filter(emp => isFloatingArslan(emp.name));
+    if (floatingPdfEmployees.length > 0) {
+      const FLOAT_H = 18;
+      for (const emp of floatingPdfEmployees) {
+        if (y + FLOAT_H > PAGE_H - MARGIN - 30) {
+          doc.addPage({ size: 'A4', layout: 'landscape', margin: MARGIN });
+          y = MARGIN;
+          drawPageHeader();
+        }
+        fillRect(MARGIN, y, usableW, FLOAT_H, '#ffffff');
+        drawCellBorder(MARGIN, y, NAME_COL, FLOAT_H, '#94a3b8', 0.6);
+        cellText(emp.name, MARGIN + 4, y, NAME_COL - 6, FLOAT_H, '#0f172a', 8.5, true, 'left');
+        for (let i = 0; i < 7; i++) {
+          const x = MARGIN + NAME_COL + i * DAY_COL;
+          drawCellBorder(x, y, DAY_COL, FLOAT_H, '#94a3b8', 0.6);
+          const resolved = resolveFloatingDayDisplay(emp._id, weekDates[i].iso, employeeDayAssignments, cellMap, shopsById, allShops);
+          if (resolved.status === 'OFF') {
+            drawPill(x, y, DAY_COL, FLOAT_H, '#fee2e2', 'OFF', '#dc2626', 8.5, true);
+          } else {
+            const targetPalette = getShopPalette(resolved.shopName);
+            const loanedFontSize = resolved.label.length > 14 ? 6.5 : (resolved.label.length > 9 ? 7.5 : 8);
+            drawPill(x, y, DAY_COL, FLOAT_H, targetPalette.pillBg || targetPalette.pdfHex || '#e0e7ff', resolved.label, targetPalette.text || '#1e40af', loanedFontSize, true);
+          }
+        }
+        y += FLOAT_H + 6;
+      }
     }
 
     const GRAND_H = 18;

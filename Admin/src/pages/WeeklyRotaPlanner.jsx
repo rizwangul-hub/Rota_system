@@ -582,6 +582,64 @@ export default function WeeklyRotaPlanner() {
       || null;
   };
 
+  const isFloatingArslan = (name) => typeof name === 'string' && /ars[al]*an/i.test(name);
+
+  const getArslanAnchorShopId = (employeeId) => {
+    const emp = employeeMap.get(String(employeeId));
+    const assigned = emp?.assignedShop?._id || emp?.assignedShop;
+    if (assigned && shopMap.has(String(assigned))) return String(assigned);
+    const rosterShop = shops.find(s => isWorkerInShopRoster(s._id, employeeId));
+    if (rosterShop) return String(rosterShop._id);
+    return shops[0]?._id ? String(shops[0]._id) : null;
+  };
+
+  const getFloatingWorkerDayDisplay = (employeeId, dateKey) => {
+    const empIdStr = String(employeeId);
+    for (const s of shops) {
+      const cell = cells[`${s._id}:${empIdStr}:${dateKey}`];
+      if (cell?.status === 'LOANED' && cell.targetShopId) {
+        const targetShop = shopMap.get(String(cell.targetShopId));
+        return {
+          text: targetShop?.name || cell.targetShopName || 'Shop',
+          status: 'LOANED',
+          shopId: String(cell.targetShopId),
+          note: cell.note && !/^At\s/i.test(cell.note) && !/^Loaned/i.test(cell.note) ? cell.note : ''
+        };
+      }
+    }
+    for (const s of shops) {
+      const cell = cells[`${s._id}:${empIdStr}:${dateKey}`];
+      if (cell?.status === 'AVAILABLE' || cell?.status === 'CUSTOM') {
+        return {
+          text: s.name,
+          status: 'LOANED',
+          shopId: String(s._id),
+          note: cell.status === 'CUSTOM' ? (cell.note || '') : ''
+        };
+      }
+    }
+    for (const s of shops) {
+      const cell = cells[`${s._id}:${empIdStr}:${dateKey}`];
+      if (cell?.status === 'OFF') {
+        return { text: 'OFF', status: 'OFF', shopId: null, note: '' };
+      }
+    }
+    const anchorShopId = getArslanAnchorShopId(empIdStr);
+    const anchorShop = anchorShopId ? shopMap.get(anchorShopId) : null;
+    if (anchorShop && isWorkerInShopRoster(anchorShopId, empIdStr)) {
+      return { text: anchorShop.name, status: 'LOANED', shopId: anchorShopId, note: '' };
+    }
+    return { text: 'OFF', status: 'OFF', shopId: null, note: '' };
+  };
+
+  const floatingArslanEmployees = useMemo(() => {
+    return employees.filter(e => {
+      if (!isFloatingArslan(e.name)) return false;
+      const inAnyRoster = shops.some(s => (shopRosters[s._id] || []).some(id => String(id) === String(e._id)));
+      return e.employmentStatus === 'Active' || inAnyRoster;
+    });
+  }, [employees, shops, shopRosters]);
+
   const getShopDisplayWorkerIds = (shopId) => {
     const workerIds = new Set((shopRosters[shopId] || []).map(String));
     shops.forEach(homeShop => {
@@ -592,10 +650,14 @@ export default function WeeklyRotaPlanner() {
         }
       });
     });
-    return [...workerIds].filter(employeeId => weekDays.some(day => {
-      const status = getWorkerDayDisplay(shopId, employeeId, day.dateKey).status;
-      return status === 'AVAILABLE' || status === 'CUSTOM';
-    }));
+    return [...workerIds].filter(employeeId => {
+      const emp = employeeMap.get(employeeId);
+      if (isFloatingArslan(emp?.name)) return false;
+      return weekDays.some(day => {
+        const status = getWorkerDayDisplay(shopId, employeeId, day.dateKey).status;
+        return status === 'AVAILABLE' || status === 'CUSTOM';
+      });
+    });
   };
 
   // -------------------------------------------------------------
@@ -867,7 +929,56 @@ export default function WeeklyRotaPlanner() {
       endTime: extra.endTime || noteTimes?.endTime || defTimes.endTime
     };
 
-    if (status === 'OFF') {
+    if (isFloatingArslan(empObj?.name)) {
+      const anchorShopId = getArslanAnchorShopId(employeeId) || shopId;
+      const anchorKey = `${anchorShopId}:${employeeId}:${dateKey}`;
+      const chosenShopId = resolvedStatus === 'OFF'
+        ? null
+        : (nextCell.targetShopId ? String(nextCell.targetShopId) : String(shopId));
+
+      if (anchorShopId && !isWorkerInShopRoster(anchorShopId, employeeId)) {
+        setShopRosters(prev => ({
+          ...prev,
+          [anchorShopId]: [...new Set([...(prev[anchorShopId] || []), String(employeeId)])]
+        }));
+      }
+
+      setCells(prev => {
+        const next = { ...prev };
+        shops.forEach(s => {
+          const sKey = `${s._id}:${employeeId}:${dateKey}`;
+          if (String(s._id) !== String(anchorShopId) && next[sKey]) {
+            if (isWorkerInShopRoster(s._id, employeeId)) {
+              next[sKey] = { status: 'OFF', targetShopId: null, targetShopName: '', note: '', startTime: defTimes.startTime, endTime: defTimes.endTime };
+            } else {
+              delete next[sKey];
+            }
+          }
+        });
+        if (!chosenShopId || resolvedStatus === 'OFF') {
+          next[anchorKey] = { status: 'OFF', targetShopId: null, targetShopName: '', note: '', startTime: defTimes.startTime, endTime: defTimes.endTime };
+        } else if (String(chosenShopId) === String(anchorShopId)) {
+          next[anchorKey] = {
+            status: extra.note ? 'CUSTOM' : 'AVAILABLE',
+            targetShopId: null,
+            targetShopName: '',
+            note: extra.note || '',
+            startTime: nextCell.startTime,
+            endTime: nextCell.endTime
+          };
+        } else {
+          next[anchorKey] = {
+            status: 'LOANED',
+            targetShopId: chosenShopId,
+            targetShopName: shopMap.get(chosenShopId)?.name || '',
+            note: extra.note || `At ${shopMap.get(chosenShopId)?.name || 'Shop'}`,
+            startTime: nextCell.startTime,
+            endTime: nextCell.endTime
+          };
+        }
+        return next;
+      });
+    } else if (status === 'OFF') {
       const rosterShopIds = shops
         .filter(shop => (shopRosters[shop._id] || []).some(id => String(id) === String(employeeId)))
         .map(shop => shop._id);
@@ -1235,6 +1346,28 @@ export default function WeeklyRotaPlanner() {
 
       html += `</tbody></table></div>`;
     });
+
+    if (floatingArslanEmployees.length > 0) {
+      html += `<div class="shop-block" style="border:1.5px solid #94a3b8">
+        <table>
+          <tbody>`;
+      floatingArslanEmployees.forEach(emp => {
+        html += `<tr>
+          <td class="name-col">${emp.name}</td>`;
+        weekDays.forEach(d => {
+          const display = getFloatingWorkerDayDisplay(emp._id, d.dateKey);
+          let content = `<span class="pill-off">OFF</span>`;
+          if (display.status !== 'OFF') {
+            const targetStyle = getShopStyle(display.text);
+            const labelText = display.note ? `${display.text} (${display.note})` : display.text;
+            content = `<span class="pill-loaned" style="background:${targetStyle.pillBg};color:${targetStyle.text};border-color:${targetStyle.border}">${labelText}</span>`;
+          }
+          html += `<td class="cell-white">${content}</td>`;
+        });
+        html += `</tr>`;
+      });
+      html += `</tbody></table></div>`;
+    }
 
     html += `<footer>Generated by PIXX ROTA &middot; ${new Date().toLocaleDateString('en-GB')}</footer>`;
     return html;
@@ -2114,6 +2247,54 @@ export default function WeeklyRotaPlanner() {
               );
             })}
 
+            {/* Floating Arslan Row at Bottom of Rota */}
+            {floatingArslanEmployees.length > 0 && (
+              <div className="sheet-shop-block" style={{ marginTop: '10px', borderTop: '2px solid #94a3b8' }}>
+                {floatingArslanEmployees.map((emp, empIdx) => {
+                  const anchorShopId = getArslanAnchorShopId(emp._id);
+                  return (
+                    <div key={emp._id} className={`sheet-worker-row ${empIdx % 2 === 1 ? 'sheet-row-alt' : ''}`}>
+                      <div className="sheet-col-name sheet-worker-name-cell">
+                        <span className="sheet-emp-name">{emp.name}</span>
+                      </div>
+                      {weekDays.map(d => {
+                        const display = getFloatingWorkerDayDisplay(emp._id, d.dateKey);
+                        const shopStyle = display.status !== 'OFF' ? getShopStyle(display.text) : null;
+                        const labelText = display.note ? `${display.text} (${display.note})` : display.text;
+                        return (
+                          <div
+                            key={d.dateKey}
+                            className={`sheet-col-day sheet-cell-interactive ${display.status === 'OFF' ? 'sheet-cell-off' : ''}`}
+                            style={!isAdmin ? { cursor: 'default' } : undefined}
+                            onClick={(e) => {
+                              if (!isAdmin || !anchorShopId) return;
+                              openCellPopover(anchorShopId, emp._id, d.dateKey, e, display.shopId || anchorShopId);
+                            }}
+                            title={isAdmin ? `Click to assign ${emp.name}'s shop or OFF for ${d.dayName}` : `${emp.name}: ${labelText}`}
+                          >
+                            {display.status === 'OFF' ? (
+                              <span>OFF</span>
+                            ) : (
+                              <span
+                                className="rota-shop-pill"
+                                style={{
+                                  background: shopStyle?.pillBg || '#e0e7ff',
+                                  color: shopStyle?.text || '#1e40af',
+                                  border: `1px solid ${shopStyle?.border || '#c7d2fe'}`
+                                }}
+                              >
+                                {labelText}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Grand Total Row at Bottom across all shops */}
             <div className="sheet-grand-total-row">
               <div className="sheet-col-name sheet-grand-total-label">Grand Total</div>
@@ -2404,6 +2585,69 @@ export default function WeeklyRotaPlanner() {
                 </div>
               );
             })}
+
+            {floatingArslanEmployees.length > 0 && (
+              <div className="shop-rota-card card" style={{ borderTop: '2px solid #94a3b8' }}>
+                <div className="rota-table-scroll">
+                  <table className="rota-matrix-table">
+                    <thead>
+                      <tr>
+                        <th className="th-worker-col">Worker</th>
+                        {weekDays.map(day => (
+                          <th key={day.dateKey} className="th-day-col">
+                            <div className="th-day-name">{day.dayShort}</div>
+                            <div className="th-day-date">{day.dateFormatted}</div>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {floatingArslanEmployees.map(emp => {
+                        const anchorShopId = getArslanAnchorShopId(emp._id);
+                        return (
+                          <tr key={emp._id}>
+                            <td className="td-worker-name">
+                              <div className="worker-name-cell">
+                                <span className="worker-name-text">{emp.name}</span>
+                              </div>
+                            </td>
+                            {weekDays.map(day => {
+                              const display = getFloatingWorkerDayDisplay(emp._id, day.dateKey);
+                              const targetStyle = display.status !== 'OFF' ? getShopStyle(display.text) : null;
+                              const labelText = display.note ? `${display.text} (${display.note})` : display.text;
+                              const cellClass = display.status === 'OFF' ? 'rota-cell-btn cell-off' : 'rota-cell-btn cell-loaned';
+                              const cellStyle = display.status === 'OFF' ? {} : {
+                                backgroundColor: targetStyle?.pillBg || '#e0e7ff',
+                                color: targetStyle?.text || '#1e40af',
+                                borderColor: targetStyle?.border || '#c7d2fe'
+                              };
+                              return (
+                                <td key={day.dateKey} className="td-matrix-cell">
+                                  <div className="matrix-cell-wrap">
+                                    <button
+                                      type="button"
+                                      className={cellClass}
+                                      style={{ ...cellStyle, cursor: !isAdmin ? 'default' : undefined }}
+                                      onClick={(e) => {
+                                        if (!isAdmin || !anchorShopId) return;
+                                        openCellPopover(anchorShopId, emp._id, day.dateKey, e, display.shopId || anchorShopId);
+                                      }}
+                                      title={isAdmin ? `Click to assign ${emp.name}'s shop or OFF` : `${emp.name}: ${labelText}`}
+                                    >
+                                      <span>{labelText}</span>
+                                    </button>
+                                  </div>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         )
       )}

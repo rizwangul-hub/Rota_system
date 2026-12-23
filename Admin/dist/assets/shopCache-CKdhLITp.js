@@ -1,0 +1,1 @@
+import{f as c,g as e}from"./index-BftlbS5P.js";let a=null,t=null;async function r(s=!1){return!s&&a&&Array.isArray(a)&&a.length>0?a:(!s&&t||(t=c.get(`${e}/shops`).then(n=>(n.data&&n.data.success&&(a=n.data.shops||[]),t=null,a||[])).catch(n=>{throw t=null,n})),t)}function h(){return a||[]}function o(){a=null,t=null}export{h as a,o as c,r as g};
