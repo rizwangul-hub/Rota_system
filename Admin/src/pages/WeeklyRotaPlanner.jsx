@@ -1349,17 +1349,17 @@ export default function WeeklyRotaPlanner() {
 
     if (floatingArslanEmployees.length > 0) {
       floatingArslanEmployees.forEach(emp => {
-        html += `<div class="shop-block" style="border:1.5px solid #94a3b8">
-          <div class="shop-title" style="background:#f1f5f9; color:#0f172a; border-bottom:1px solid #cbd5e1;">${emp.name}</div>
+        html += `<div class="shop-block" style="border:1.5px solid #c4b5fd">
+          <div class="shop-title" style="background:#ede9fe; color:#4c1d95; font-weight:900; border-bottom:1px solid #c4b5fd;">${emp.name}</div>
           <table>
             <thead>
-              <tr style="background:#f8fafc">
-                <th class="name-col" style="background:#f8fafc;color:#1e293b">Shop</th>
-                ${weekDays.map(d => `<th class="date-hdr" style="background:#f8fafc">${formatDate(d.dateKey).replace(/ \d{4}$/, '')}</th>`).join('')}
+              <tr style="background:#f5f3ff">
+                <th class="name-col" style="background:#f5f3ff;color:#4c1d95">Shop</th>
+                ${weekDays.map(d => `<th class="date-hdr" style="background:#f5f3ff;color:#4c1d95">${formatDate(d.dateKey).replace(/ \d{4}$/, '')}</th>`).join('')}
               </tr>
-              <tr style="background:#f8fafc">
-                <th class="name-col" style="background:#f8fafc"></th>
-                ${weekDays.map(d => `<th class="day-hdr" style="background:#f8fafc">${DAY_LABELS[d.dayIndex]}</th>`).join('')}
+              <tr style="background:#f5f3ff">
+                <th class="name-col" style="background:#f5f3ff"></th>
+                ${weekDays.map(d => `<th class="day-hdr" style="background:#f5f3ff;color:#4c1d95">${DAY_LABELS[d.dayIndex]}</th>`).join('')}
               </tr>
             </thead>
             <tbody>`;
@@ -1369,9 +1369,12 @@ export default function WeeklyRotaPlanner() {
           weekDays.forEach(d => {
             const display = getFloatingWorkerDayDisplay(emp._id, d.dateKey);
             const isAtThisShop = display.status !== 'OFF' && String(display.shopId) === String(shop._id);
+            const isAtOtherShop = display.status !== 'OFF' && !isAtThisShop;
             const content = isAtThisShop
               ? `<span class="text-avail">${display.note || 'Available'}</span>`
-              : `<span class="pill-off">OFF</span>`;
+              : isAtOtherShop
+                ? `<span style="color:#d97706;font-size:12px;font-weight:700;" title="Working at ${display.text}">&#9733;</span>`
+                : `<span class="pill-off">OFF</span>`;
             html += `<td class="cell-white">${content}</td>`;
           });
           html += `</tr>`;
@@ -2262,20 +2265,20 @@ export default function WeeklyRotaPlanner() {
             {floatingArslanEmployees.map(emp => {
               const anchorShopId = getArslanAnchorShopId(emp._id);
               return (
-                <div key={emp._id} className="sheet-shop-block" style={{ marginTop: '14px', borderTop: '2px solid #94a3b8' }}>
+                <div key={emp._id} className="sheet-shop-block" style={{ marginTop: '14px', borderTop: '2px solid #c4b5fd' }}>
                   <div
                     className="sheet-shop-header"
                     style={{
-                      backgroundColor: '#f1f5f9',
-                      borderBottom: '2px solid #cbd5e1'
+                      backgroundColor: '#ede9fe',
+                      borderBottom: '2px solid #c4b5fd'
                     }}
                   >
-                    <div className="sheet-shop-title" style={{ color: '#0f172a' }}>
+                    <div className="sheet-shop-title" style={{ color: '#4c1d95', fontWeight: 900 }}>
                       {emp.name}
                     </div>
                   </div>
 
-                  <div className="sheet-subhead-row dates-row" style={{ backgroundColor: '#f8fafc' }}>
+                  <div className="sheet-subhead-row dates-row" style={{ backgroundColor: '#ede9fe' }}>
                     <div className="sheet-col-name">Shop</div>
                     {weekDays.map(d => (
                       <div key={d.dateKey} className="sheet-col-day">
@@ -2284,7 +2287,7 @@ export default function WeeklyRotaPlanner() {
                     ))}
                   </div>
 
-                  <div className="sheet-subhead-row days-row" style={{ backgroundColor: '#f8fafc' }}>
+                  <div className="sheet-subhead-row days-row" style={{ backgroundColor: '#ede9fe' }}>
                     <div className="sheet-col-name"></div>
                     {weekDays.map(d => (
                       <div key={d.dateKey} className="sheet-col-day sheet-day-name">
@@ -2301,10 +2304,13 @@ export default function WeeklyRotaPlanner() {
                       {weekDays.map(d => {
                         const display = getFloatingWorkerDayDisplay(emp._id, d.dateKey);
                         const isAtThisShop = display.status !== 'OFF' && String(display.shopId) === String(shop._id);
-                        const cellText = isAtThisShop ? (display.note || 'Available') : 'OFF';
+                        const isAtOtherShop = display.status !== 'OFF' && !isAtThisShop;
+                        const cellText = isAtThisShop ? (display.note || 'Available') : isAtOtherShop ? '★' : 'OFF';
                         const cellClass = isAtThisShop
                           ? (display.note ? 'sheet-cell-custom' : '')
-                          : 'sheet-cell-off';
+                          : isAtOtherShop
+                            ? ''
+                            : 'sheet-cell-off';
                         return (
                           <div
                             key={d.dateKey}
@@ -2314,9 +2320,17 @@ export default function WeeklyRotaPlanner() {
                               if (!isAdmin || !anchorShopId) return;
                               openCellPopover(anchorShopId, emp._id, d.dateKey, e, shop._id);
                             }}
-                            title={isAdmin ? `Click to mark ${emp.name} Available at ${shop.name} or OFF on ${d.dayName}` : `${shop.name}: ${cellText}`}
+                            title={isAdmin
+                              ? (isAtOtherShop
+                                ? `Working at ${display.text} on ${d.dayName}. Click to move to ${shop.name} or mark OFF`
+                                : `Click to mark ${emp.name} Available at ${shop.name} or OFF on ${d.dayName}`)
+                              : `${shop.name}: ${isAtOtherShop ? `At ${display.text}` : cellText}`}
                           >
-                            <span>{cellText}</span>
+                            {isAtOtherShop ? (
+                              <span style={{ color: '#d97706', fontSize: '15px', lineHeight: 1 }}>★</span>
+                            ) : (
+                              <span>{cellText}</span>
+                            )}
                           </div>
                         );
                       })}
@@ -2620,15 +2634,16 @@ export default function WeeklyRotaPlanner() {
             {floatingArslanEmployees.map(emp => {
               const anchorShopId = getArslanAnchorShopId(emp._id);
               return (
-                <div key={emp._id} className="shop-rota-card card" style={{ borderTop: '2px solid #94a3b8' }}>
-                  <div className="shop-card-header" style={{ backgroundColor: '#f1f5f9', borderLeftColor: '#64748b' }}>
+                <div key={emp._id} className="shop-rota-card card" style={{ borderTop: '2px solid #c4b5fd' }}>
+                  <div className="shop-card-header" style={{ backgroundColor: '#f5f3ff', borderLeftColor: '#7c3aed' }}>
                     <div className="shop-title-group">
                       <span
                         className="shop-pill-badge"
                         style={{
-                          backgroundColor: '#e2e8f0',
-                          color: '#0f172a',
-                          borderColor: '#cbd5e1'
+                          backgroundColor: '#ede9fe',
+                          color: '#4c1d95',
+                          borderColor: '#c4b5fd',
+                          fontWeight: 900
                         }}
                       >
                         {emp.name}
@@ -2659,22 +2674,32 @@ export default function WeeklyRotaPlanner() {
                             {weekDays.map(day => {
                               const display = getFloatingWorkerDayDisplay(emp._id, day.dateKey);
                               const isAtThisShop = display.status !== 'OFF' && String(display.shopId) === String(shop._id);
-                              const cellLabel = isAtThisShop ? (display.note || 'Available') : 'OFF';
+                              const isAtOtherShop = display.status !== 'OFF' && !isAtThisShop;
+                              const cellLabel = isAtThisShop ? (display.note || 'Available') : isAtOtherShop ? '★' : 'OFF';
                               const cellClass = isAtThisShop
                                 ? (display.note ? 'rota-cell-btn cell-custom' : 'rota-cell-btn cell-available')
-                                : 'rota-cell-btn cell-off';
+                                : isAtOtherShop
+                                  ? 'rota-cell-btn'
+                                  : 'rota-cell-btn cell-off';
                               return (
                                 <td key={day.dateKey} className="td-matrix-cell">
                                   <div className="matrix-cell-wrap">
                                     <button
                                       type="button"
                                       className={cellClass}
-                                      style={{ cursor: !isAdmin ? 'default' : undefined }}
+                                      style={{
+                                        cursor: !isAdmin ? 'default' : undefined,
+                                        ...(isAtOtherShop ? { color: '#d97706', fontSize: '15px', lineHeight: 1 } : {})
+                                      }}
                                       onClick={(e) => {
                                         if (!isAdmin || !anchorShopId) return;
                                         openCellPopover(anchorShopId, emp._id, day.dateKey, e, shop._id);
                                       }}
-                                      title={isAdmin ? `Click to mark ${emp.name} Available at ${shop.name} or OFF` : `${shop.name}: ${cellLabel}`}
+                                      title={isAdmin
+                                        ? (isAtOtherShop
+                                          ? `Working at ${display.text}. Click to move to ${shop.name} or mark OFF`
+                                          : `Click to mark ${emp.name} Available at ${shop.name} or OFF`)
+                                        : `${shop.name}: ${isAtOtherShop ? `At ${display.text}` : cellLabel}`}
                                     >
                                       <span>{cellLabel}</span>
                                     </button>

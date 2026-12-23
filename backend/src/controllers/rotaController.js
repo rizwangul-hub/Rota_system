@@ -1189,25 +1189,25 @@ exports.exportExcel = async (req, res) => {
       fHRow.height = 26;
       const fHCell = sheet.getCell(`A${currentRowNum}`);
       fHCell.value = emp.name;
-      fHCell.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF0F172A' } };
+      fHCell.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF4C1D95' } };
       fHCell.alignment = { horizontal: 'center', vertical: 'middle' };
-      fHCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+      fHCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE9FE' } };
       for (let c = 1; c <= 8; c++) sheet.getRow(currentRowNum).getCell(c).border = thickBottom;
       currentRowNum++;
 
       const sub1 = sheet.getRow(currentRowNum);
       sub1.height = 18;
       sub1.getCell(1).value = 'Shop';
-      sub1.getCell(1).font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF334155' } };
+      sub1.getCell(1).font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF4C1D95' } };
       sub1.getCell(1).alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
-      sub1.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+      sub1.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE9FE' } };
       sub1.getCell(1).border = thinBorder;
       for (let i = 0; i < 7; i++) {
         const c = sub1.getCell(2 + i);
         c.value = weekDates[i].formatted;
-        c.font = { name: 'Arial', size: 8, bold: true, color: { argb: 'FF475569' } };
+        c.font = { name: 'Arial', size: 8, bold: true, color: { argb: 'FF4C1D95' } };
         c.alignment = { horizontal: 'center', vertical: 'middle' };
-        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE9FE' } };
         c.border = thinBorder;
       }
       currentRowNum++;
@@ -1215,14 +1215,14 @@ exports.exportExcel = async (req, res) => {
       const sub2 = sheet.getRow(currentRowNum);
       sub2.height = 18;
       sub2.getCell(1).value = '';
-      sub2.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+      sub2.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE9FE' } };
       sub2.getCell(1).border = thinBorder;
       for (let i = 0; i < 7; i++) {
         const c = sub2.getCell(2 + i);
         c.value = weekDates[i].dayLabel;
-        c.font = { name: 'Arial', size: 8, bold: true, color: { argb: 'FF1E293B' } };
+        c.font = { name: 'Arial', size: 8, bold: true, color: { argb: 'FF4C1D95' } };
         c.alignment = { horizontal: 'center', vertical: 'middle' };
-        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE9FE' } };
         c.border = thinBorder;
       }
       currentRowNum++;
@@ -1241,12 +1241,16 @@ exports.exportExcel = async (req, res) => {
           const c = fRow.getCell(2 + i);
           const resolved = resolveFloatingDayDisplay(emp._id, weekDates[i].iso, employeeDayAssignments, cellMap, shopsById, allShops);
           const isAtThisShop = resolved.status !== 'OFF' && String(resolved.shopId) === String(id(shop._id));
+          const isAtOtherShop = resolved.status !== 'OFF' && !isAtThisShop;
           c.alignment = { horizontal: 'center', vertical: 'middle' };
           c.border = thinBorder;
           c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: shopIdx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC' } };
           if (isAtThisShop) {
             c.value = resolved.note || 'Available';
             c.font = { name: 'Arial', size: 8.5, bold: false, color: { argb: 'FF0F172A' } };
+          } else if (isAtOtherShop) {
+            c.value = '★';
+            c.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFD97706' } };
           } else {
             c.value = 'OFF';
             c.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFDC2626' } };
@@ -1694,28 +1698,28 @@ exports.exportPdf = async (req, res) => {
           drawPageHeader();
         }
 
-        fillRect(MARGIN, y, usableW, HEAD_H, '#f1f5f9');
-        drawCellBorder(MARGIN, y, usableW, HEAD_H, '#94a3b8', 0.7);
-        doc.font('Helvetica-Bold').fontSize(13).fillColor('#0f172a')
+        fillRect(MARGIN, y, usableW, HEAD_H, '#ede9fe');
+        drawCellBorder(MARGIN, y, usableW, HEAD_H, '#c4b5fd', 0.7);
+        doc.font('Helvetica-Bold').fontSize(13).fillColor('#4c1d95')
            .text(emp.name, MARGIN + 8, y + 4, { width: usableW - 16, align: 'left', lineBreak: false });
         y += HEAD_H;
 
-        fillRect(MARGIN, y, usableW, ROW_H, '#f8fafc');
+        fillRect(MARGIN, y, usableW, ROW_H, '#f5f3ff');
         drawCellBorder(MARGIN, y, NAME_COL, ROW_H, '#cbd5e1', 0.5);
-        cellText('Shop', MARGIN + 4, y, NAME_COL - 6, ROW_H, '#1e293b', 8, true, 'left');
+        cellText('Shop', MARGIN + 4, y, NAME_COL - 6, ROW_H, '#4c1d95', 8, true, 'left');
         for (let i = 0; i < 7; i++) {
           const x = MARGIN + NAME_COL + i * DAY_COL;
           drawCellBorder(x, y, DAY_COL, ROW_H, '#cbd5e1', 0.5);
-          cellText(weekDates[i].formatted.replace(/ \d{4}$/, ''), x, y, DAY_COL, ROW_H, '#1e293b', 7.5, false);
+          cellText(weekDates[i].formatted.replace(/ \d{4}$/, ''), x, y, DAY_COL, ROW_H, '#4c1d95', 7.5, false);
         }
         y += ROW_H;
 
-        fillRect(MARGIN, y, usableW, ROW_H, '#f8fafc');
+        fillRect(MARGIN, y, usableW, ROW_H, '#f5f3ff');
         drawCellBorder(MARGIN, y, NAME_COL, ROW_H, '#cbd5e1', 0.5);
         for (let i = 0; i < 7; i++) {
           const x = MARGIN + NAME_COL + i * DAY_COL;
           drawCellBorder(x, y, DAY_COL, ROW_H, '#cbd5e1', 0.5);
-          cellText(weekDates[i].dayLabel, x, y, DAY_COL, ROW_H, '#1e293b', 8, true);
+          cellText(weekDates[i].dayLabel, x, y, DAY_COL, ROW_H, '#4c1d95', 8, true);
         }
         y += ROW_H;
 
@@ -1733,10 +1737,21 @@ exports.exportPdf = async (req, res) => {
             drawCellBorder(x, y, DAY_COL, ROW_H, '#cbd5e1', 0.5);
             const resolved = resolveFloatingDayDisplay(emp._id, weekDates[i].iso, employeeDayAssignments, cellMap, shopsById, allShops);
             const isAtThisShop = resolved.status !== 'OFF' && String(resolved.shopId) === String(id(shop._id));
+            const isAtOtherShop = resolved.status !== 'OFF' && !isAtThisShop;
             if (isAtThisShop) {
               const label = resolved.note || 'Available';
               const availFontSize = label.length > 20 ? 6.5 : (label.length > 13 ? 7.5 : 8.5);
               cellText(label, x, y, DAY_COL, ROW_H, '#0f172a', availFontSize, label === 'Available', 'center');
+            } else if (isAtOtherShop) {
+              const cx = x + DAY_COL / 2;
+              const cy = y + ROW_H / 2;
+              const pts = [];
+              for (let k = 0; k < 10; k++) {
+                const r = k % 2 === 0 ? 4.5 : 1.9;
+                const angle = (Math.PI / 5) * k - Math.PI / 2;
+                pts.push([cx + r * Math.cos(angle), cy + r * Math.sin(angle)]);
+              }
+              doc.polygon(...pts).fillColor('#d97706').fill();
             } else {
               drawPill(x, y, DAY_COL, ROW_H, '#fee2e2', 'OFF', '#dc2626', 8.5, true);
             }
