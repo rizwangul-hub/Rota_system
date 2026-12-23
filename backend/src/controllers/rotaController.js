@@ -1821,6 +1821,7 @@ exports.exportPdf = async (req, res) => {
             const shopWorkers = [...workerIds]
               .map(employeeId => employeesById.get(employeeId))
               .filter(Boolean)
+              .filter(employee => !isFloatingArslan(employee.name))
               .filter(employee => weekDates.some(dateKey => {
                 const schedule = schedules.get(`${id(employee._id)}:${dateKey}`);
                 const workingShopIds = [...(schedule?.working.keys() || [])];
