@@ -63,6 +63,24 @@ async function run() {
           startTime: '09:00',
           endTime: '17:00',
           status: 'AVAILABLE'
+        }, {
+          employeeId,
+          shopId,
+          homeShopId: shopId,
+          dateKey: '2026-10-05',
+          startTime: '14:00',
+          endTime: '19:00',
+          status: 'CUSTOM',
+          note: 'Half Day'
+        }, {
+          employeeId,
+          shopId,
+          homeShopId: shopId,
+          dateKey: '2026-10-06',
+          startTime: '10:00',
+          endTime: '19:00',
+          status: 'CUSTOM',
+          note: '10:00 - 19:00'
         }],
         shopRoster: [{ shopId, employeeIds: [employeeId] }]
       })
@@ -101,6 +119,7 @@ async function run() {
     const archiveIndex = response.buffer.toString('utf8');
     assert.ok(archiveIndex.includes('Shops/Camden_2026-10-04.pdf'));
     assert.ok(archiveIndex.includes('Workers/Test_Worker_T-001_2026-10-04.pdf'));
+    if (process.env.ROTA_PDF_ZIP_OUT) require('node:fs').writeFileSync(process.env.ROTA_PDF_ZIP_OUT, response.buffer);
     console.log('PASS weekly rota ZIP contains separate shop and worker PDFs');
   } finally {
     for (const restore of restores.reverse()) restore();

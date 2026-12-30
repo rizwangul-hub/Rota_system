@@ -755,6 +755,10 @@ function getShopPalette(shopName = '') {
   return { name: shopName, excelFill: 'FFE2E8F0', pdfHex: '#e2e8f0', pillBg: '#e2e8f0', text: '#1e293b', border: '#cbd5e1', lightTint: '#f8fafc' };
 }
 
+function isHalfDayAssignment(assignment) {
+  return assignment.status === 'CUSTOM' && /\bhalf(?:[\s-]?day)?\b/i.test(assignment.note || '');
+}
+
 function getRotaStatusTextColor(status) {
   if (status === 'OFF') return '#dc2626';
   if (status === 'CUSTOM') return '#1d4ed8';
@@ -2046,7 +2050,10 @@ exports.exportPdf = async (req, res) => {
                 let location = 'Not assigned';
                 let status = 'NOT_ASSIGNED';
                 if (workingShopIds.length) {
-                  location = workingShopIds.map(shopId => shopsById.get(shopId)?.name || 'Other shop').join(', ');
+                  location = workingShopIds.map(shopId => {
+                    const shopName = shopsById.get(shopId)?.name || 'Other shop';
+                    return schedule.working.get(shopId).some(isHalfDayAssignment) ? `${shopName} (Half Day)` : shopName;
+                  }).join(', ');
                   const dayAssignment = schedule.working.get(workingShopIds[0])[0];
                   status = dayAssignment.status === 'CUSTOM' ? 'CUSTOM' : 'AVAILABLE';
                   if (workingShopIds.length > 1) status = 'CUSTOM';
