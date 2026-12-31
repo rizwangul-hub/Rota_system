@@ -29,6 +29,7 @@ const IdVerificationPage = lazy(() => import('./pages/IdVerificationPage'));
 import AiAssistantWidget from './components/AiAssistantWidget';
 import AuthLoadingScreen from './components/AuthLoadingScreen';
 import DaroodLoadingOverlay from './components/DaroodLoadingOverlay';
+import ClickTakbeer from './components/ClickTakbeer';
 
 function ProtectedLayout({ children, allowedRoles }) {
   const { user, loading, retryAuth } = useAuth();
@@ -99,6 +100,7 @@ export default function App() {
   return (
     <ThemeProvider>
       <DaroodLoadingOverlay />
+      <ClickTakbeer />
       <AuthProvider>
         <AnnouncementProvider>
           <SystemUpdateProvider>
