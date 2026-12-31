@@ -168,10 +168,8 @@ export default function SarfrazAttendance() {
 
   const fetchPendingCorrectionsCount = async () => {
     try {
-      const token = localStorage.getItem('token');
       const res = await axios.get(`${API_BASE_URL}/attendance/corrections`, {
-        params: { status: 'PENDING' },
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
+        params: { status: 'PENDING' }
       });
       if (res.data?.success) {
         setPendingCorrectionsCount(res.data.counts?.pendingCount ?? (res.data.requests?.length || 0));

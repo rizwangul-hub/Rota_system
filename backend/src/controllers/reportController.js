@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const archiver = require('archiver');
+const { selectMonthPayments } = require('../utils/payoutSummary');
 const { EJSON } = require('bson');
 const {
   buildTimingSheetData,
@@ -3045,6 +3046,13 @@ exports.getCompanyPayrollSummary = async (req, res) => {
     // 6. Monthly Salary Trend (last 6 months in memory from single query)
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const monthlySalaryTrend = [];
+    const trendSalariesById = new Map(trendSalaries.map(s => [String(s._id), s]));
+    const allocatePayment = payment => {
+      const salary = trendSalariesById.get(String(payment.weeklySalary?._id || payment.weeklySalary || ''));
+      const amount = Number(payment.amount) || 0;
+      if (salary) return allocateWeeklySalaryValue({ ...salary, paymentAmount: amount }, shops, 'paymentAmount', selectedShopId);
+      return !selectedShopId || String(payment.shop) === selectedShopId ? amount : 0;
+    };
     for (let i = 5; i >= 0; i--) {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
       const mName = monthNames[d.getUTCMonth()];
@@ -3063,34 +3071,22 @@ exports.getCompanyPayrollSummary = async (req, res) => {
       });
 
       const mSalaryIds = new Set(mSalaries.map(s => String(s._id)));
-      const mPayments = (trendPayments || []).filter(p => {
-        if (p.weeklySalary && mSalaryIds.has(String(p.weeklySalary))) return true;
-        if (p.paymentDate) {
-          const dt = new Date(p.paymentDate);
-          return dt >= mStart && dt <= mEnd;
-        }
-        return false;
-      });
-
-      const cashPaid = Number(mPayments
-        .filter(p => String(p.paymentMethod || '').toLowerCase() === 'cash' && (!selectedShopId || String(p.shop) === selectedShopId))
-        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
-        .toFixed(2));
-      const bankPaid = Number(mPayments
-        .filter(p => String(p.paymentMethod || '').toLowerCase() === 'bank' && (!selectedShopId || String(p.shop) === selectedShopId))
-        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
+      const mPayments = selectMonthPayments(trendPayments || [], mSalaryIds, trendSalariesById, mStart, mEnd);
+      const sumByMethod = method => Number(mPayments
+        .filter(p => String(p.paymentMethod || '').toLowerCase() === method)
+        .reduce((sum, p) => sum + allocatePayment(p), 0)
         .toFixed(2));
 
-      const totalPaidVal = Number(mSalaries.reduce(
-        (sum, salary) => sum + allocateWeeklySalaryValue(salary, shops, 'totalPaid', selectedShopId),
-        0
-      ).toFixed(2));
-
-      let finalCash = cashPaid;
-      let finalBank = bankPaid;
-      if (totalPaidVal > 0 && finalCash === 0 && finalBank === 0) {
-        finalCash = totalPaidVal;
+      let finalCash = sumByMethod('cash');
+      const finalBank = sumByMethod('bank');
+      if (finalCash === 0 && finalBank === 0) {
+        // Older salaries may hold a paid total without individual payment records
+        finalCash = Number(mSalaries.reduce(
+          (sum, salary) => sum + allocateWeeklySalaryValue(salary, shops, 'totalPaid', selectedShopId),
+          0
+        ).toFixed(2));
       }
+      const totalPaidVal = Number((finalCash + finalBank).toFixed(2));
 
       monthlySalaryTrend.push({
         month: `${mName} '${String(mYear).slice(-2)}`,

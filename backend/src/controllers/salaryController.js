@@ -13,6 +13,7 @@ const { applySalaryLoanDeduction, revertSalaryLoanDeduction } = require('./loanC
 const { getWeekRange, formatUKDate, calculateWeeklySalaryComponents, calculateAttendanceRecord, safeObjectId, resolveDailyWage } = require('../utils/calc');
 const { logAction } = require('../utils/audit');
 const { validatePaymentAmount, calculatePaymentState, getSalaryFinancialBreakdown } = require('../utils/payment');
+const { findLaterFinalizedSalary } = require('../utils/payoutSummary');
 const { recalculateEmployeeLedger } = require('../utils/ledgerHelper');
 
 /**
@@ -1284,6 +1285,15 @@ exports.recordSalaryPayment = async (req, res) => {
         }
       }
 
+      const laterSalary = await findLaterFinalizedSalary(salary, session);
+      if (laterSalary) {
+        outcome = {
+          status: 409,
+          message: `This week's balance has been carried forward. Please record the payment on the latest week (${laterSalary.weekLabel}).`
+        };
+        return;
+      }
+
       const breakdown = await getSalaryFinancialBreakdown(salary, session);
       if (!breakdown) {
         outcome = { status: 400, message: 'Could not compute salary breakdown.' };
@@ -1614,6 +1624,17 @@ exports.updateSalaryPayment = async (req, res) => {
         success: false,
         message: `Amount cannot exceed the total payable balance (£${maxAllowed.toFixed(2)}).`
       });
+    }
+
+    // Raising a payment on an older week would pay a balance that a later week already includes
+    if (numAmount > payment.amount + 0.005) {
+      const laterSalary = await findLaterFinalizedSalary(salary);
+      if (laterSalary) {
+        return res.status(409).json({
+          success: false,
+          message: `This week's balance has been carried forward. Please record the extra payment on the latest week (${laterSalary.weekLabel}).`
+        });
+      }
     }
 
     const oldAmount = payment.amount;

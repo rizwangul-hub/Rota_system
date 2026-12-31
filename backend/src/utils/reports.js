@@ -2253,7 +2253,8 @@ async function buildDistributorSalaryPDF(res, data = {}, generatedBy = 'Arsalan'
   const totalPaid = metrics.totalPaid ?? salaries.reduce((sum, s) => sum + (s.totalPaid || 0), 0);
   const totalRemaining = metrics.totalOutstanding ?? salaries.reduce((sum, s) => sum + (s.balanceRemaining || 0), 0);
 
-  drawKpiCard(doc, kpiX, kpiY, cardW, 'STAFF COUNT', `${salaries.length} Workers`, '#0f172a');
+  const workerCount = new Set(salaries.map(s => String(s.employee?._id || s.employee || s.employeeId || ''))).size;
+  drawKpiCard(doc, kpiX, kpiY, cardW, 'STAFF COUNT', `${workerCount} Workers`, '#0f172a');
   kpiX += cardW + gap;
   drawKpiCard(doc, kpiX, kpiY, cardW, 'ATTENDANCE WAGES', `£${totalWeeklyWages.toFixed(2)}`, '#2563eb');
   kpiX += cardW + gap;
@@ -2365,8 +2366,13 @@ async function buildDistributorSalaryPDF(res, data = {}, generatedBy = 'Arsalan'
       .text(paidRow > 0 ? `£${paidRow.toFixed(2)}` : '£0.00', 702, y + 6, { width: 56, align: 'right', lineBreak: false });
 
     // 13. Remaining
-    doc.fillColor(remainingRow > 0 ? (isPartial ? '#d97706' : '#dc2626') : '#059669').font('Helvetica-Bold').fontSize(7.2)
-      .text(remainingRow > 0 ? `£${remainingRow.toFixed(2)}` : '£0.00', 760, y + 6, { width: 56, align: 'right', lineBreak: false });
+    if (s.carriedForward) {
+      doc.fillColor('#94a3b8').font('Helvetica').fontSize(6.8)
+        .text(`C/F £${remainingRow.toFixed(2)}`, 756, y + 6, { width: 60, align: 'right', lineBreak: false });
+    } else {
+      doc.fillColor(remainingRow > 0 ? (isPartial ? '#d97706' : '#dc2626') : '#059669').font('Helvetica-Bold').fontSize(7.2)
+        .text(remainingRow > 0 ? `£${remainingRow.toFixed(2)}` : '£0.00', 760, y + 6, { width: 56, align: 'right', lineBreak: false });
+    }
 
     y += rowH;
   });
@@ -2380,7 +2386,7 @@ async function buildDistributorSalaryPDF(res, data = {}, generatedBy = 'Arsalan'
   }
   doc.rect(margin, y, contentWidth, totalH).fill('#e2e8f0');
   doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(7);
-  doc.text(`GRAND TOTALS (${salaries.length} WORKERS)`, 44, y + 5, { width: 220, lineBreak: false });
+  doc.text(`GRAND TOTALS (${workerCount} WORKERS)`, 44, y + 5, { width: 220, lineBreak: false });
   doc.fillColor(totalDeductions > 0 ? '#dc2626' : '#64748b').text(totalDeductions > 0 ? `-£${totalDeductions.toFixed(2)}` : '£0.00', 368, y + 5, { width: 48, align: 'right', lineBreak: false });
   doc.fillColor('#0f172a').text(`£${totalWeeklyWages.toFixed(2)}`, 418, y + 5, { width: 58, align: 'right', lineBreak: false });
   doc.fillColor('#0284c7').text(`£${totalAllowance.toFixed(2)}`, 478, y + 5, { width: 50, align: 'right', lineBreak: false });

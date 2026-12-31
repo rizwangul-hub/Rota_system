@@ -9,6 +9,7 @@ import '../components/updates/SystemUpdates.css';
 const SystemUpdateContext = createContext(null);
 
 const CLIENT_BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : 'dev-build';
+const CLIENT_BUILD_TIME = typeof __APP_BUILD_TIME__ !== 'undefined' ? __APP_BUILD_TIME__ : new Date().toISOString();
 const CLIENT_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '2.5.0';
 
 export function SystemUpdateProvider({ children }) {
@@ -41,6 +42,8 @@ export function SystemUpdateProvider({ children }) {
         broadcastChannelRef.current = new BroadcastChannel('pixx_system_update');
         broadcastChannelRef.current.onmessage = (event) => {
           if (event.data?.type === 'UPDATE_DETECTED') {
+            // This tab may already be running the build another tab has just detected
+            if (event.data.versionInfo?.buildId === CLIENT_BUILD_ID) return;
             setUpdateAvailable(true);
             setUpdateType(event.data.updateType);
             setVersionInfo(event.data.versionInfo);
@@ -71,6 +74,7 @@ export function SystemUpdateProvider({ children }) {
 
       const targetBuild = versionInfo.buildId || 'latest';
       sessionStorage.setItem('just_reloaded_build', targetBuild);
+      localStorage.setItem(`acknowledged_update_${targetBuild}`, 'true');
 
       if (typeof window !== 'undefined' && 'caches' in window) {
         const keys = await caches.keys().catch(() => []);
@@ -107,52 +111,61 @@ export function SystemUpdateProvider({ children }) {
         api.get(`/version?t=${timestamp}`, { skipGlobalLoader: true }).then(r => r.data).catch(() => null)
       ]);
 
-      const latestData = apiRes?.success ? apiRes : staticRes;
-      if (!latestData || !latestData.buildId) return;
+      // A new release is live when the deployed version.json differs from the loaded bundle
+      const isDifferentBuild = Boolean(
+        staticRes?.buildId &&
+        CLIENT_BUILD_ID !== 'dev-build' &&
+        staticRes.buildId !== CLIENT_BUILD_ID
+      );
 
+      // An admin announcement applies only if it is newer than the loaded bundle and not yet acted on
+      const isManualAnnouncement = Boolean(
+        apiRes?.success &&
+        apiRes.announced &&
+        !(new Date(apiRes.timestamp) <= new Date(CLIENT_BUILD_TIME)) &&
+        localStorage.getItem(`acknowledged_update_${apiRes.buildId}`) !== 'true'
+      );
+
+      if (!isDifferentBuild && !isManualAnnouncement) {
+        setUpdateAvailable(false);
+        return;
+      }
+
+      const latestData = isManualAnnouncement ? apiRes : staticRes;
       const serverBuildId = latestData.buildId;
       const serverVersion = latestData.version || CLIENT_VERSION;
       const isCritical = latestData.type === 'critical';
 
-      const isDifferentBuild = (
-        CLIENT_BUILD_ID !== 'dev-build' &&
-        serverBuildId !== CLIENT_BUILD_ID
-      );
+      setUpdateAvailable(true);
+      setUpdateType(isCritical ? 'critical' : 'normal');
 
-      const isManualAnnouncement = Boolean(apiRes?.success && apiRes.type);
+      const info = {
+        version: serverVersion,
+        buildId: serverBuildId,
+        type: isCritical ? 'critical' : 'normal',
+        title: latestData.title || (isCritical ? '⚠️ Important System Update Required!' : '🚀 System Update Available!'),
+        message: latestData.message || (isCritical
+          ? 'A critical system update is available.\n\nWe have made important improvements to system security, reliability, and functionality.\n\nPlease update your system to continue using the latest version.'
+          : 'We have improved the system with new features, enhancements, and bug fixes.\n\nPlease refresh the system to experience the latest improvements.'),
+        releaseNotes: latestData.releaseNotes || [],
+        criticalDeadline: latestData.criticalDeadline || null
+      };
+      setVersionInfo(info);
 
-      if (isDifferentBuild || isManualAnnouncement) {
-        setUpdateAvailable(true);
-        setUpdateType(isCritical ? 'critical' : 'normal');
-
-        const info = {
-          version: serverVersion,
-          buildId: serverBuildId,
-          type: isCritical ? 'critical' : 'normal',
-          title: latestData.title || (isCritical ? '⚠️ Important System Update Required!' : '🚀 System Update Available!'),
-          message: latestData.message || (isCritical
-            ? 'A critical system update is available.\n\nWe have made important improvements to system security, reliability, and functionality.\n\nPlease update your system to continue using the latest version.'
-            : 'We have improved the system with new features, enhancements, and bug fixes.\n\nPlease refresh the system to experience the latest improvements.'),
-          releaseNotes: latestData.releaseNotes || [],
-          criticalDeadline: latestData.criticalDeadline || null
-        };
-        setVersionInfo(info);
-
-        if (!isCritical) {
-          const dismissedBuild = localStorage.getItem(`dismissed_update_${serverBuildId}`);
-          if (dismissedBuild === 'true') {
-            setIsDismissed(true);
-          } else {
-            setIsDismissed(false);
-          }
+      if (!isCritical) {
+        const dismissedBuild = localStorage.getItem(`dismissed_update_${serverBuildId}`);
+        if (dismissedBuild === 'true') {
+          setIsDismissed(true);
+        } else {
+          setIsDismissed(false);
         }
-
-        broadcastChannelRef.current?.postMessage({
-          type: 'UPDATE_DETECTED',
-          updateType: isCritical ? 'critical' : 'normal',
-          versionInfo: info
-        });
       }
+
+      broadcastChannelRef.current?.postMessage({
+        type: 'UPDATE_DETECTED',
+        updateType: isCritical ? 'critical' : 'normal',
+        versionInfo: info
+      });
     } catch {
       // Ignore background errors
     } finally {

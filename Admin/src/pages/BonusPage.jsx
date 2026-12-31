@@ -5,13 +5,23 @@ import { Plus, Download, RefreshCw, X, Trash2, Edit, FileText, Copy } from 'luci
 import { getCachedShops, getCachedShopsSync } from '../utils/shopCache';
 import { downloadReportFile } from '../utils/downloadReportFile';
 
+// Current month and year in UK time, e.g. { month: 'Dec', year: '2026' }
+const getCurrentUKPeriod = () => {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/London', month: 'short', year: 'numeric' })
+    .formatToParts(new Date());
+  return {
+    month: parts.find(part => part.type === 'month').value,
+    year: parts.find(part => part.type === 'year').value
+  };
+};
+
 export default function BonusPage() {
   const [bonuses, setBonuses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [copyingPreviousMonth, setCopyingPreviousMonth] = useState(false);
   const [totals, setTotals] = useState({ totalSales: 0, totalBonus: 0 });
-  const [month, setMonth] = useState('Aug');
-  const [year, setYear] = useState('2026');
+  const [month, setMonth] = useState(() => getCurrentUKPeriod().month);
+  const [year, setYear] = useState(() => getCurrentUKPeriod().year);
   const [employees, setEmployees] = useState([]);
   const [shops, setShops] = useState(() => getCachedShopsSync());
 
@@ -227,7 +237,7 @@ export default function BonusPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <label className="form-label" style={{ margin: 0 }}>Year:</label>
             <select className="form-select" style={{ width: '120px' }} value={year} onChange={(e) => setYear(e.target.value)} disabled={copyingPreviousMonth}>
-              {[2025, 2026, 2027].map(y => (
+              {Array.from({ length: Number(getCurrentUKPeriod().year) - 2023 }, (_, i) => 2025 + i).map(y => (
                 <option key={y} value={y}>{y}</option>
               ))}
             </select>

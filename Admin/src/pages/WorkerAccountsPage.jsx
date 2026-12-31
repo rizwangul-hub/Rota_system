@@ -68,10 +68,7 @@ export default function WorkerAccountsPage() {
     setLoading(true);
     setError('');
     try {
-      const token = localStorage.getItem('token');
-      const res = await axios.get(`${API_BASE_URL}/admin/worker-accounts`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const res = await axios.get(`${API_BASE_URL}/admin/worker-accounts`);
       if (res.data?.success) {
         setAccounts(res.data.accounts || []);
         if (res.data.metrics) {
@@ -102,15 +99,13 @@ export default function WorkerAccountsPage() {
     setError('');
 
     try {
-      const token = localStorage.getItem('token');
       const res = await axios.post(
         `${API_BASE_URL}/admin/worker-accounts`,
         {
           employeeId: selectedEmp._id,
           email: formEmail,
           password: formPassword || undefined
-        },
-        { headers: { Authorization: `Bearer ${token}` } }
+        }
       );
 
       if (res.data?.success) {
@@ -134,11 +129,9 @@ export default function WorkerAccountsPage() {
     }
 
     try {
-      const token = localStorage.getItem('token');
       const res = await axios.patch(
         `${API_BASE_URL}/admin/worker-accounts/${account.userId}/toggle-status`,
-        {},
-        { headers: { Authorization: `Bearer ${token}` } }
+        {}
       );
       if (res.data?.success) {
         fetchAccounts();
@@ -162,11 +155,9 @@ export default function WorkerAccountsPage() {
     setSubmitting(true);
 
     try {
-      const token = localStorage.getItem('token');
       const res = await axios.post(
         `${API_BASE_URL}/admin/worker-accounts/${resetAccount.userId}/reset-password`,
-        { newPassword: newPassword || undefined },
-        { headers: { Authorization: `Bearer ${token}` } }
+        { newPassword: newPassword || undefined }
       );
 
       if (res.data?.success) {

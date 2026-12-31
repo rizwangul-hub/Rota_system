@@ -458,18 +458,18 @@ export default function SalaryDistributor() {
   // Calculate counts for status tabs
   const tabCounts = {
     all: payableSalaries.length,
-    awaiting: payableSalaries.filter(s => (s.totalPaid || 0) === 0 && (s.balanceRemaining || 0) > 0).length,
-    partial: payableSalaries.filter(s => (s.totalPaid || 0) > 0 && (s.balanceRemaining || 0) > 0).length,
+    awaiting: payableSalaries.filter(s => !s.carriedForward && (s.totalPaid || 0) === 0 && (s.balanceRemaining || 0) > 0).length,
+    partial: payableSalaries.filter(s => !s.carriedForward && (s.totalPaid || 0) > 0 && (s.balanceRemaining || 0) > 0).length,
     paid: payableSalaries.filter(s => (s.balanceRemaining || 0) <= 0 || s.status === 'PAID' || s.status === 'Paid').length
   };
 
   // Filter salaries by status tab and search query (Employee Name or ID)
   const filteredSalaries = payableSalaries.filter(s => {
     if (statusFilter === 'FINALIZED') {
-      const isAwaiting = (s.totalPaid || 0) === 0 && (s.balanceRemaining || 0) > 0;
+      const isAwaiting = !s.carriedForward && (s.totalPaid || 0) === 0 && (s.balanceRemaining || 0) > 0;
       if (!isAwaiting) return false;
     } else if (statusFilter === 'PARTIALLY_PAID') {
-      const isPartial = (s.totalPaid || 0) > 0 && (s.balanceRemaining || 0) > 0;
+      const isPartial = !s.carriedForward && (s.totalPaid || 0) > 0 && (s.balanceRemaining || 0) > 0;
       if (!isPartial) return false;
     } else if (statusFilter === 'PAID') {
       const isPaid = (s.balanceRemaining || 0) <= 0 || s.status === 'PAID' || s.status === 'Paid';
@@ -897,7 +897,11 @@ export default function SalaryDistributor() {
                     >
                       <Eye size={13} /> Details
                     </button>
-                    {balanceRemaining > 0 ? (
+                    {s.carriedForward ? (
+                      <div title={`Pay this balance on week ${s.carriedForwardTo}`} style={{ flex: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', color: '#475569', fontWeight: 700, background: '#f1f5f9', borderRadius: '6px' }}>
+                        Carried forward
+                      </div>
+                    ) : balanceRemaining > 0 ? (
                       <button
                         className="btn btn-sm"
                         onClick={() => openPayModal(s)}
@@ -1098,6 +1102,21 @@ export default function SalaryDistributor() {
                           }}>
                             <CheckCircle2 size={11} /> Paid
                           </span>
+                        ) : s.carriedForward ? (
+                          <span
+                            title={`Pay this balance on week ${s.carriedForwardTo}`}
+                            style={{
+                              background: '#f1f5f9',
+                              color: '#475569',
+                              border: '1px solid #cbd5e1',
+                              padding: '2px 7px',
+                              borderRadius: '10px',
+                              fontSize: '10.5px',
+                              fontWeight: 600
+                            }}
+                          >
+                            Carried forward
+                          </span>
                         ) : isPartial ? (
                           <span style={{
                             background: '#fffbeb',
@@ -1138,7 +1157,7 @@ export default function SalaryDistributor() {
                             <Eye size={12} /> Details
                           </button>
 
-                          {s.balanceRemaining > 0 ? (
+                          {s.carriedForward ? null : s.balanceRemaining > 0 ? (
                             <button
                               className="btn btn-xs"
                               onClick={() => openPayModal(s)}

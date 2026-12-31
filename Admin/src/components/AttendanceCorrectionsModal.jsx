@@ -40,10 +40,8 @@ export default function AttendanceCorrectionsModal({ isOpen, onClose, onReviewCo
     setLoading(true);
     setError('');
     try {
-      const token = localStorage.getItem('token');
       const res = await axios.get(`${API_BASE_URL}/attendance/corrections`, {
-        params: { status: statusFilter },
-        headers: { Authorization: `Bearer ${token}` }
+        params: { status: statusFilter }
       });
       if (res.data?.success) {
         setRequests(res.data.requests || []);
@@ -76,15 +74,13 @@ export default function AttendanceCorrectionsModal({ isOpen, onClose, onReviewCo
     setError('');
 
     try {
-      const token = localStorage.getItem('token');
       const res = await axios.post(
         `${API_BASE_URL}/attendance/corrections/${activeRequest._id}/review`,
         {
           action: reviewAction,
           workerResponse,
           reviewerNotes
-        },
-        { headers: { Authorization: `Bearer ${token}` } }
+        }
       );
 
       if (res.data?.success) {

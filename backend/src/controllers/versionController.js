@@ -50,6 +50,8 @@ exports.getVersion = async (req, res) => {
 
     return res.json({
       success: true,
+      // True only when an admin has published an announcement, so clients can ignore the defaults
+      announced: Boolean(setting?.value?.timestamp),
       version: config.version,
       buildId: config.buildId,
       type: config.type || 'normal',

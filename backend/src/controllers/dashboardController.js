@@ -208,6 +208,7 @@ exports.getCheckerDashboard = async (req, res) => {
 };
 
 const { buildDistributorSalaryPDF } = require('../utils/reports');
+const { getLatestFinalizedWeeks, summarizePayout } = require('../utils/payoutSummary');
 
 async function getDistributorDataInternal({ weekLabel, shopId, status }) {
   const currentWeek = weekLabel || getWeekRange(new Date()).weekLabel;
@@ -340,7 +341,9 @@ async function getDistributorDataInternal({ weekLabel, shopId, status }) {
     if (k) activeLoanMap[k] = Number(((activeLoanMap[k] || 0) + (l.remainingBalance || 0)).toFixed(2));
   });
 
-  const salaries = eligibleSalaries.map(s => {
+  const latestFinalizedWeeks = getLatestFinalizedWeeks(allHistSalaries);
+
+  let salaries = eligibleSalaries.map(s => {
     const sObj = s.toObject ? s.toObject() : { ...s };
     const empKey = (s.employee?._id || s.employee || '').toString();
     const bd = salaryBreakdowns.get(s._id.toString()) || {
@@ -380,6 +383,10 @@ async function getDistributorDataInternal({ weekLabel, shopId, status }) {
     sObj.totalPayable = bd.totalPayable;
     sObj.totalPaid = bd.totalPaid;
     sObj.balanceRemaining = bd.balanceRemaining;
+    const latestWeek = latestFinalizedWeeks.get(empKey);
+    sObj.carriedForward = bd.balanceRemaining > 0 && Boolean(latestWeek)
+      && new Date(latestWeek.weekStartDate) > new Date(s.weekStartDate);
+    sObj.carriedForwardTo = sObj.carriedForward ? latestWeek.weekLabel : '';
     if (bd.balanceRemaining === 0 && bd.totalPaid > 0) {
       sObj.status = 'PAID';
     } else if (bd.totalPaid > 0) {
@@ -388,15 +395,16 @@ async function getDistributorDataInternal({ weekLabel, shopId, status }) {
     return sObj;
   });
 
+  // Unpaid lists must not repeat a balance that a later week already includes
+  if (/^(finalized|partially[_\s]?paid)$/i.test(status || '')) {
+    salaries = salaries.filter(s => !s.carriedForward);
+  }
+
   const totalWeeklyWages = salaries.reduce((sum, s) => sum + (s.attendanceSalary || s.weeklySalary || 0), 0);
   const totalAllowance = salaries.reduce((sum, s) => sum + (s.allowance || 0), 0);
-  const totalOpeningBalance = salaries.reduce((sum, s) => sum + (s.openingBalance || 0), 0);
   const totalCommissionBonus = salaries.reduce((sum, s) => sum + (s.bonus || 0), 0);
   const totalLoanDeductions = salaries.reduce((sum, s) => sum + (s.loanDeduction || 0), 0);
-  const totalPayable = salaries.reduce((sum, s) => sum + (s.totalPayable || 0), 0);
-  const totalPaid = salaries.reduce((sum, s) => sum + (s.totalPaid || 0), 0);
-  const totalOutstanding = salaries.reduce((sum, s) => sum + (s.balanceRemaining || 0), 0);
-  const pendingCount = salaries.filter(s => s.balanceRemaining > 0).length;
+  const payout = summarizePayout(salaries);
 
   let shopName = '';
   if (shopId) {
@@ -423,13 +431,9 @@ async function getDistributorDataInternal({ weekLabel, shopId, status }) {
     metrics: {
       totalWeeklyWages: Number(totalWeeklyWages.toFixed(2)),
       totalAllowance: Number(totalAllowance.toFixed(2)),
-      totalOpeningBalance: Number(totalOpeningBalance.toFixed(2)),
       totalCommissionBonus: Number(totalCommissionBonus.toFixed(2)),
       totalLoanDeductions: Number(totalLoanDeductions.toFixed(2)),
-      totalPayable: Number(totalPayable.toFixed(2)),
-      totalPaid: Number(totalPaid.toFixed(2)),
-      totalOutstanding: Number(totalOutstanding.toFixed(2)),
-      pendingCount
+      ...payout
     },
     salaries
   };
